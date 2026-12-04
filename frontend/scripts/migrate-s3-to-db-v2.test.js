@@ -202,15 +202,15 @@ if (process.env.VITEST) {
     });
 
     it("should_VerifyCertificateIdentityAgainstRemoteIp_When_PgOmitsServerName", () => {
-      const config = parsePostgresUrl("postgres://user:password@75.8.210.183/books", {});
+      const config = parsePostgresUrl("postgres://user:password@192.0.2.10/books", {});
 
       assert.equal(
-        config.ssl.checkServerIdentity(undefined, { subjectaltname: "IP Address:75.8.210.183" }),
+        config.ssl.checkServerIdentity(undefined, { subjectaltname: "IP Address:192.0.2.10" }),
         undefined,
       );
       const identityError = config.ssl.checkServerIdentity(
         undefined,
-        { subjectaltname: "IP Address:75.8.210.184" },
+        { subjectaltname: "IP Address:192.0.2.11" },
       );
       assert.equal(identityError?.code, "ERR_TLS_CERT_ALTNAME_INVALID");
     });

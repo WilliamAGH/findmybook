@@ -14,8 +14,8 @@ Key variables in `.env`:
 | `OPENAI_REASONING_EFFORT` | Optional canonical gateway reasoning effort; leave unset to use the model default. Invalid values fail startup and report the accepted tokens. OFF (`none`) is honored only for GENERAL-class gateway keys — other key classes are clamped to reasoning-ON |
 | `OPENAI_EMBEDDINGS_MODEL` | Canonical embeddings model for vector calculations |
 
-OpenAI-compatible requests use the self-hosted gateway at
-`https://api.llm-gateway.iocloudhost.net` with `qwen3.8-27b-self-hosted` for generation in the
+OpenAI-compatible requests use a gateway URL configured via `OPENAI_BASE_URL`
+(see the checked-in `.env.example` placeholder) with `qwen3.8-27b-self-hosted` for generation in the
 checked-in `.env.example` defaults. Every request also carries `X-Tier` for queue
 routing and `X-User-ID` in the form `findmybook:<purpose>:<tier>` for gateway
 workload cost attribution, where `<purpose>` is `bookContent`, `bookSeoMetadata`, or
