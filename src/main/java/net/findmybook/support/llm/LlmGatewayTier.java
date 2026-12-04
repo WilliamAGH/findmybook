@@ -3,8 +3,8 @@ package net.findmybook.support.llm;
 /**
  * LLM-gateway priority class applied to outbound model calls via the {@code X-Tier} header.
  *
- * <p>The upstream gateway at {@code api.llm-gateway.iocloudhost.net} reserves separate queues
- * and concurrency budgets per tier. Live, user-facing render paths must select
+ * <p>The upstream gateway reserves separate queues and concurrency budgets per tier.
+ * Live, user-facing render paths must select
  * {@link #LIVE_RENDER} so they land in a reserved-concurrency queue with a short timeout;
  * scheduler, backfill, and background queue work must select {@link #BACKGROUND_BATCH} so it
  * occupies the long-queue batch pool without competing with user requests. This enum applies to

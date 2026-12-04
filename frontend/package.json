@@ -45,7 +45,7 @@
     "@vitest/coverage-v8": "^4.1.6",
     "eslint": "^10.4.0",
     "eslint-plugin-zod": "^4.4.0",
-    "happy-dom": "^20.9.0",
+    "happy-dom": "^21.0.4",
     "oxlint": "^1.87.0",
     "oxlint-tsgolint": "^7.0.2003",
     "svelte": "^5.55.7",
