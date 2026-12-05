@@ -46,4 +46,14 @@ public class CanonicalUrlResolver {
             .buildAndExpand(uriVariables)
             .toUriString());
     }
+
+    /**
+     * Builds an encoded redirect location from an accumulated redirect specification.
+     *
+     * @param spec route template and the raw values of its placeholders
+     * @return encoded relative redirect URI
+     */
+    public URI encodedLocation(RedirectLocationSpec spec) {
+        return encodedLocation(spec.routeTemplate(), spec.uriVariables());
+    }
 }

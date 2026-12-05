@@ -46,6 +46,7 @@ import net.findmybook.service.BookSearchService;
 import net.findmybook.util.HashUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import tools.jackson.databind.ObjectMapper;
@@ -519,7 +520,7 @@ public class BookAiContentService {
     private boolean isRetryableOpenAiFailure(Throwable failure, LlmGatewayTier tier) {
         if (failure instanceof SseException sseFailure) {
             // A 200 status means the stream had already begun, beyond the SDK's request retry boundary.
-            return sseFailure.statusCode() == 200;
+            return sseFailure.statusCode() == HttpStatus.OK.value();
         }
         if (failure instanceof OpenAIIoException || failure instanceof OpenAIRetryableException) {
             return tier == LlmGatewayTier.LIVE_RENDER;
@@ -527,10 +528,10 @@ public class BookAiContentService {
         if (failure instanceof OpenAIServiceException serviceFailure) {
             int statusCode = serviceFailure.statusCode();
             return tier == LlmGatewayTier.LIVE_RENDER
-                && (statusCode == 408
-                || statusCode == 409
-                || statusCode == 429
-                || (statusCode >= 500 && statusCode <= 599));
+                && (statusCode == HttpStatus.REQUEST_TIMEOUT.value()
+                || statusCode == HttpStatus.CONFLICT.value()
+                || statusCode == HttpStatus.TOO_MANY_REQUESTS.value()
+                || HttpStatus.Series.resolve(statusCode) == HttpStatus.Series.SERVER_ERROR);
         }
         return false;
     }
