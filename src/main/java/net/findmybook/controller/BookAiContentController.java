@@ -19,6 +19,7 @@ import net.findmybook.application.ai.BookAiGenerationException;
 import net.findmybook.application.ai.BookAiContentService;
 import net.findmybook.controller.dto.BookAiContentSnapshotDto;
 import net.findmybook.domain.ai.BookAiContentSnapshot;
+import net.findmybook.controller.BookAiContentSseOrchestrator.StreamIdentity;
 import net.findmybook.support.ai.BookAiContentRequestQueue;
 import net.findmybook.support.llm.LlmGatewayTier;
 import org.slf4j.Logger;
@@ -155,7 +156,7 @@ public class BookAiContentController {
         SseEmitter emitter = new SseEmitter(emitterTimeoutMillis);
         OptionalResolution resolution = resolveBookIdentifier(identifier);
         if (resolution.bookId() == null) {
-            sseOrchestrator.emitTerminalError(emitter, resolution.errorCode(), resolveClientMessage(resolution.errorCode(), resolution.error()));
+            sseOrchestrator.emitTerminalError(emitter, StreamIdentity.beforeQueue(identifier), resolution.errorCode(), resolveClientMessage(resolution.errorCode(), resolution.error()));
             return emitter;
         }
 
@@ -168,7 +169,7 @@ public class BookAiContentController {
             }
         }
         if (!aiContentService.isAvailable()) {
-            sseOrchestrator.emitTerminalError(emitter, AiErrorCode.SERVICE_UNAVAILABLE,
+            sseOrchestrator.emitTerminalError(emitter, StreamIdentity.beforeQueue(bookId.toString()), AiErrorCode.SERVICE_UNAVAILABLE,
                 resolveClientMessage(AiErrorCode.SERVICE_UNAVAILABLE, "AI content service is not configured"));
             return emitter;
         }
@@ -186,7 +187,8 @@ public class BookAiContentController {
         response.setHeader("X-Accel-Buffering", "no");
         response.setHeader("Cache-Control", "no-cache, no-transform");
         SseEmitter emitter = new SseEmitter(emitterTimeoutMillis);
-        sseOrchestrator.emitTerminalError(emitter, AiErrorCode.QUEUE_BUSY, AiErrorCode.QUEUE_BUSY.defaultMessage());
+        sseOrchestrator.emitTerminalError(
+            emitter, StreamIdentity.beforeQueue(identifier), AiErrorCode.QUEUE_BUSY, AiErrorCode.QUEUE_BUSY.defaultMessage());
         return emitter;
     }
 
@@ -280,6 +282,7 @@ public class BookAiContentController {
                         && claimTerminalOwnership(state, timers, requestId, true)) {
                     sseOrchestrator.emitTerminalError(
                         emitter,
+                        StreamIdentity.queued(requestId, bookId),
                         AiErrorCode.QUEUE_BUSY,
                         AiErrorCode.QUEUE_BUSY.defaultMessage()
                     );
@@ -350,6 +353,7 @@ public class BookAiContentController {
                 if (claimTerminalOwnership(state, timers, queuedTask.id(), true)) {
                     sseOrchestrator.emitTerminalError(
                         state.emitter(),
+                        StreamIdentity.queued(queuedTask.id(), state.bookId()),
                         AiErrorCode.STREAM_TIMEOUT,
                         AiErrorCode.STREAM_TIMEOUT.defaultMessage()
                     );
@@ -367,7 +371,7 @@ public class BookAiContentController {
         }).exceptionally(throwable -> {
             if (claimTerminalOwnership(state, timers, queuedTask.id(), true)) {
                 AiErrorDescriptor descriptor = resolveThrowableError(throwable);
-                sseOrchestrator.emitTerminalError(state.emitter(), descriptor.code(), resolveClientMessage(descriptor.code(), descriptor.message()));
+                sseOrchestrator.emitTerminalError(state.emitter(), StreamIdentity.queued(queuedTask.id(), state.bookId()), descriptor.code(), resolveClientMessage(descriptor.code(), descriptor.message()));
             } else {
                 log.debug("Stream already closed when started-handler exception occurred: {}", throwable.getMessage());
             }
@@ -387,11 +391,11 @@ public class BookAiContentController {
             }
             if (throwable != null) {
                 AiErrorDescriptor descriptor = resolveThrowableError(throwable);
-                sseOrchestrator.emitTerminalError(state.emitter(), descriptor.code(), resolveClientMessage(descriptor.code(), descriptor.message()));
+                sseOrchestrator.emitTerminalError(state.emitter(), StreamIdentity.queued(queuedTask.id(), state.bookId()), descriptor.code(), resolveClientMessage(descriptor.code(), descriptor.message()));
                 return;
             }
             if (result == null) {
-                sseOrchestrator.emitTerminalError(state.emitter(), AiErrorCode.EMPTY_GENERATION,
+                sseOrchestrator.emitTerminalError(state.emitter(), StreamIdentity.queued(queuedTask.id(), state.bookId()), AiErrorCode.EMPTY_GENERATION,
                     resolveClientMessage(AiErrorCode.EMPTY_GENERATION, "AI generation returned no data"));
                 return;
             }
@@ -401,7 +405,7 @@ public class BookAiContentController {
                 sseOrchestrator.safelyComplete(state.emitter());
             } catch (IllegalStateException doneDeliveryException) {
                 log.warn("AI done event delivery failed for bookId={}", state.bookId(), doneDeliveryException);
-                sseOrchestrator.emitTerminalError(state.emitter(), AiErrorCode.GENERATION_FAILED,
+                sseOrchestrator.emitTerminalError(state.emitter(), StreamIdentity.queued(queuedTask.id(), state.bookId()), AiErrorCode.GENERATION_FAILED,
                     resolveClientMessage(AiErrorCode.GENERATION_FAILED, "AI content was generated but could not be delivered"));
             }
         });
@@ -435,7 +439,7 @@ public class BookAiContentController {
             sseOrchestrator.safelyComplete(emitter);
         } catch (JacksonException exception) {
             log.error("Failed to serialize cached AI content for bookId={}", snapshot.bookId(), exception);
-            sseOrchestrator.emitTerminalError(emitter, AiErrorCode.CACHE_SERIALIZATION_FAILED,
+            sseOrchestrator.emitTerminalError(emitter, StreamIdentity.beforeQueue(snapshot.bookId().toString()), AiErrorCode.CACHE_SERIALIZATION_FAILED,
                 resolveClientMessage(AiErrorCode.CACHE_SERIALIZATION_FAILED, "Cached AI content could not be serialized"));
         }
     }

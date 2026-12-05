@@ -269,6 +269,47 @@ class OpenLibraryBookDataServiceParsingTest {
     }
 
     @Test
+    @DisplayName("enrichment lookup failures name the work, ISBN and search query")
+    void should_NameWorkAndSearchQuery_When_EnrichmentLookupsFail() {
+        OpenLibraryBookDataService service = openLibraryBookDataService(
+            WebClient.builder().exchangeFunction(request -> {
+                if ("/search.json".equals(request.url().getPath())) {
+                    return jsonResponse("""
+                        {"docs":[{"key":"/works/OL1W","title":"Base Search Book",
+                        "isbn":["0061120081","9780061120084"]}]}
+                        """);
+                }
+                return Mono.error(new IllegalStateException("upstream unavailable"));
+            }),
+            rateLimiterRegistry(RateLimiterConfig.ofDefaults())
+        );
+        Logger logger = (Logger) LoggerFactory.getLogger(OpenLibraryBookDataService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+
+        try {
+            StepVerifier.create(service.queryBooksByEverything("0061120081", null, 0, 1))
+                .assertNext(book -> assertThat(book.getId()).isEqualTo("OL1W"))
+                .verifyComplete();
+
+            assertThat(appender.list)
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .anySatisfy(message -> assertThat(message)
+                    .contains("ISBN edition lookup failed")
+                    .contains("work 'OL1W'")
+                    .contains("while searching '0061120081'"))
+                .anySatisfy(message -> assertThat(message)
+                    .contains("work detail lookup failed")
+                    .contains("work 'OL1W'")
+                    .contains("while searching '0061120081'"));
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+    }
+
+    @Test
     @DisplayName("parseOpenLibrarySearchDoc maps page count and first sentence description")
     void parseOpenLibrarySearchDoc_mapsPageCountAndDescription() {
         OpenLibraryBookDataService service = openLibraryBookDataService();

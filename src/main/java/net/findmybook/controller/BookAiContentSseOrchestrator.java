@@ -199,13 +199,30 @@ class BookAiContentSseOrchestrator {
     }
 
     /**
+     * Names the stream a terminal event belongs to so delivery failures logged off the request thread
+     * stay attributable. Streams that fail before queue admission have no request id yet.
+     */
+    record StreamIdentity(String requestId, String bookId) {
+        private static final String NOT_QUEUED = "not-queued";
+
+        static StreamIdentity queued(String requestId, UUID bookId) {
+            return new StreamIdentity(requestId, bookId.toString());
+        }
+
+        static StreamIdentity beforeQueue(String bookIdentifier) {
+            return new StreamIdentity(NOT_QUEUED, bookIdentifier);
+        }
+    }
+
+    /**
      * Emits a terminal error event and completes the emitter.
      */
-    void emitTerminalError(SseEmitter emitter, AiErrorCode code, String safeMessage) {
+    void emitTerminalError(SseEmitter emitter, StreamIdentity stream, AiErrorCode code, String safeMessage) {
         try {
             sendEvent(emitter, "error", new ErrorPayload(safeMessage, code.wireValue(), code.retryable()));
         } catch (IllegalStateException errorEventException) {
-            log.warn("AI error event delivery failed", errorEventException);
+            log.warn("AI error event delivery failed for requestId={} bookId={} code={}",
+                stream.requestId(), stream.bookId(), code.wireValue(), errorEventException);
         } finally {
             safelyComplete(emitter);
         }

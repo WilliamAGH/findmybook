@@ -368,11 +368,12 @@ public class OpenLibraryBookDataService {
             if (!bookMatchesIsbnIdentity(book, queryIsbn13Identity)) {
                 return Mono.just(book);
             }
-            return fetchIsbnEditionDetails(book, isbnLookupKey, queryIsbn13Identity);
+            return fetchIsbnEditionDetails(book, isbnLookupKey, queryIsbn13Identity, queryValue);
         });
     }
 
-    private Mono<Book> fetchIsbnEditionDetails(Book book, String isbnLookupKey, String queryIsbn13Identity) {
+    private Mono<Book> fetchIsbnEditionDetails(
+        Book book, String isbnLookupKey, String queryIsbn13Identity, String queryValue) {
         String bibKey = "ISBN:" + isbnLookupKey;
         return exchangeOpenLibraryJson(webClient.get()
             .uri(uriBuilder -> uriBuilder.path("/api/books")
@@ -390,9 +391,10 @@ public class OpenLibraryBookDataService {
                 LoggingUtils.warn(
                     log,
                     ex,
-                    "OpenLibrary ISBN edition lookup failed for ISBN '{}' and work '{}'; using unambiguous search fields only",
+                    "OpenLibrary ISBN edition lookup failed for ISBN '{}' and work '{}' while searching '{}'; using unambiguous search fields only",
                     isbnLookupKey,
-                    book.getId()
+                    book.getId(),
+                    queryValue
                 );
                 return Mono.just(book);
             });
