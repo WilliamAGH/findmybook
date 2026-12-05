@@ -68,9 +68,7 @@ export function searchBooks(params: SearchParams): Promise<SearchResponse> {
   return request;
 }
 
-export type ViewWindow = TimeWindow;
-
-export function getBook(identifier: string, viewWindow?: ViewWindow): Promise<Book> {
+export function getBook(identifier: string, viewWindow?: TimeWindow): Promise<Book> {
   const params = viewWindow ? `?viewWindow=${viewWindow}` : "";
   return getJson(`/api/books/${encodeURIComponent(identifier)}${params}`, BookSchema, `getBook:${identifier}`);
 }

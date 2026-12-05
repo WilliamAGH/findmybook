@@ -1,5 +1,4 @@
-import { startIndexFromPage } from "$lib/services/searchConfig";
-import type { PopularWindow } from "$lib/services/pages";
+import { startIndexFromPage, type TimeWindow } from "$lib/services/searchConfig";
 import {
   type BookCard as ApiBookCard,
   type SearchHit,
@@ -7,29 +6,29 @@ import {
   buildCover,
 } from "$lib/validation/schemas";
 
-export const EXPLORE_DEFAULT_POPULAR_WINDOW: PopularWindow = "90d";
+export const EXPLORE_DEFAULT_POPULAR_WINDOW: TimeWindow = "90d";
 export const EXPLORE_POPULAR_LIMIT = 24;
 
-export function parsePopularWindow(rawWindow: string | null): PopularWindow {
+export function parsePopularWindow(rawWindow: string | null): TimeWindow {
   if (rawWindow === "30d" || rawWindow === "90d" || rawWindow === "all") {
     return rawWindow;
   }
   return EXPLORE_DEFAULT_POPULAR_WINDOW;
 }
 
-export function popularWindowLabel(window: PopularWindow): string {
+export function popularWindowLabel(window: TimeWindow): string {
   if (window === "all") return "all time";
   if (window === "30d") return "last 30 days";
   return "last 90 days";
 }
 
-function popularMatchType(window: PopularWindow): string {
+function popularMatchType(window: TimeWindow): string {
   if (window === "30d") return "POPULAR_30D";
   if (window === "all") return "POPULAR_ALL";
   return "POPULAR_90D";
 }
 
-function mapPopularCardToSearchHit(card: ApiBookCard, window: PopularWindow): SearchHit {
+function mapPopularCardToSearchHit(card: ApiBookCard, window: TimeWindow): SearchHit {
   const authors = (card.authors ?? []).map((name) => ({ id: null, name }));
   return {
     id: card.id,
@@ -61,7 +60,7 @@ function mapPopularCardToSearchHit(card: ApiBookCard, window: PopularWindow): Se
 
 export function buildExplorePopularSearchResponse(
   popularCards: ApiBookCard[],
-  window: PopularWindow,
+  window: TimeWindow,
   page: number,
   pageSize: number,
 ): SearchResponse {

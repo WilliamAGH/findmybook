@@ -4,7 +4,7 @@ import BookCard from "$lib/components/BookCard.svelte";
 import NotFoundPage from "$lib/pages/NotFoundPage.svelte";
 import TopNav from "$lib/components/TopNav.svelte";
 import HomePage from "$lib/pages/HomePage.svelte";
-import { HomePayloadSchema, type HomePayload } from "$lib/validation/schemas";
+import { HomeContentSchema, type HomeContent } from "$lib/validation/schemas";
 
 const {
   getHomePagePayloadMock,
@@ -44,7 +44,7 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "info").mockImplementation(() => {});
-  getHomePagePayloadMock.mockResolvedValue(HomePayloadSchema.parse({
+  getHomePagePayloadMock.mockResolvedValue(HomeContentSchema.parse({
     currentBestsellers: [],
     recentBooks: [],
     popularBooks: [],
@@ -201,7 +201,7 @@ describe("component rendering", () => {
   });
 
   it("shouldReserveHomeSectionGridSpaceWhileHomePayloadIsLoading", async () => {
-    const homePayloadRequest = deferredRequest<HomePayload>();
+    const homePayloadRequest = deferredRequest<HomeContent>();
     getHomePagePayloadMock.mockReturnValueOnce(homePayloadRequest.promise);
 
     const { container } = render(HomePage);
@@ -211,7 +211,7 @@ describe("component rendering", () => {
     expect(loadingStatus).toHaveClass("sr-only");
     expect(container.querySelectorAll(".grid > [aria-hidden='true']")).toHaveLength(3);
 
-    homePayloadRequest.resolve(HomePayloadSchema.parse({
+    homePayloadRequest.resolve(HomeContentSchema.parse({
       currentBestsellers: [{
         id: "loaded-bestseller",
         slug: "loaded-bestseller",
@@ -231,8 +231,8 @@ describe("component rendering", () => {
   });
 
   it("shouldRetainLoadedHomeSectionsDuringPopularWindowRefreshFailure", async () => {
-    const initialHomePayloadRequest = deferredRequest<HomePayload>();
-    const refreshHomePayloadRequest = deferredRequest<HomePayload>();
+    const initialHomePayloadRequest = deferredRequest<HomeContent>();
+    const refreshHomePayloadRequest = deferredRequest<HomeContent>();
     getHomePagePayloadMock
       .mockReturnValueOnce(initialHomePayloadRequest.promise)
       .mockReturnValueOnce(refreshHomePayloadRequest.promise);
@@ -240,7 +240,7 @@ describe("component rendering", () => {
     const { container } = render(HomePage);
 
     await screen.findByRole("status");
-    initialHomePayloadRequest.resolve(HomePayloadSchema.parse({
+    initialHomePayloadRequest.resolve(HomeContentSchema.parse({
       currentBestsellers: [],
       recentBooks: [],
       popularBooks: [{

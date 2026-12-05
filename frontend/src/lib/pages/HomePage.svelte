@@ -2,7 +2,8 @@
   import { onMount } from "svelte";
   import { navigate } from "$lib/router/router";
   import BookCard, { type BookCardDisplay } from "$lib/components/BookCard.svelte";
-  import { getHomePagePayload, type PopularWindow } from "$lib/services/pages";
+  import { getHomePagePayload } from "$lib/services/pages";
+  import type { TimeWindow } from "$lib/services/searchConfig";
   import { Search, Info } from "@lucide/svelte";
 
   let loading = $state(true);
@@ -11,10 +12,10 @@
   let bestsellers = $state<BookCardDisplay[]>([]);
   let recentBooks = $state<BookCardDisplay[]>([]);
   let popularBooks = $state<BookCardDisplay[]>([]);
-  let selectedPopularWindow = $state<PopularWindow>("30d");
+  let selectedPopularWindow = $state<TimeWindow>("30d");
   let query = $state("");
 
-  const popularWindowOptions: Array<{ value: PopularWindow; label: string }> = [
+  const popularWindowOptions: Array<{ value: TimeWindow; label: string }> = [
     { value: "30d", label: "30d" },
     { value: "90d", label: "90d" },
     { value: "all", label: "All Time" },
@@ -46,7 +47,7 @@
 
   let loadRequestId = 0;
 
-  async function loadHome(window: PopularWindow = selectedPopularWindow): Promise<void> {
+  async function loadHome(window: TimeWindow = selectedPopularWindow): Promise<void> {
     const requestId = ++loadRequestId;
     loading = true;
     errorMessage = null;
@@ -69,7 +70,7 @@
     }
   }
 
-  function setPopularWindow(window: PopularWindow): void {
+  function setPopularWindow(window: TimeWindow): void {
     if (window === selectedPopularWindow && !errorMessage) {
       return;
     }

@@ -147,6 +147,9 @@ function safeParseJson(payloadText: string, eventType: string): unknown {
   }
 }
 
+/** Maximum characters of a non-SSE response body quoted in the content-type error. */
+const ERROR_BODY_PREVIEW_LENGTH = 200;
+
 async function assertSseContentType(response: Response): Promise<void> {
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
   if (contentType.includes("text/event-stream")) {
@@ -155,7 +158,9 @@ async function assertSseContentType(response: Response): Promise<void> {
 
   const responseText = await response.text();
   const bodyPreview = responseText.trim();
-  const preview = bodyPreview.length > 200 ? `${bodyPreview.slice(0, 200)}...` : bodyPreview;
+  const preview = bodyPreview.length > ERROR_BODY_PREVIEW_LENGTH
+    ? `${bodyPreview.slice(0, ERROR_BODY_PREVIEW_LENGTH)}...`
+    : bodyPreview;
   const headerValue = contentType || "missing";
   throw new Error(
     `Book AI stream expected text/event-stream but received '${headerValue}' (status ${response.status}). ${preview}`,
