@@ -149,34 +149,34 @@ tasks.named<Jar>("jar") {
 val skipFrontend = project.hasProperty("skipFrontend")
 val pnpmExecutable = if (System.getProperty("os.name").lowercase().contains("windows")) "pnpm.cmd" else "pnpm"
 
-val frontendInstall by tasks.registering(Exec::class) {
+val frontendInstall = tasks.register<Exec>("frontendInstall") {
     workingDir = file("frontend")
     commandLine(pnpmExecutable, "install", "--frozen-lockfile")
     enabled = !skipFrontend
 }
 
-val frontendCheck by tasks.registering(Exec::class) {
+val frontendCheck = tasks.register<Exec>("frontendCheck") {
     workingDir = file("frontend")
     commandLine(pnpmExecutable, "run", "check")
     dependsOn(frontendInstall)
     enabled = !skipFrontend
 }
 
-val frontendTest by tasks.registering(Exec::class) {
+val frontendTest = tasks.register<Exec>("frontendTest") {
     workingDir = file("frontend")
     commandLine(pnpmExecutable, "run", "test")
     dependsOn(frontendInstall)
     enabled = !skipFrontend
 }
 
-val frontendBuild by tasks.registering(Exec::class) {
+val frontendBuild = tasks.register<Exec>("frontendBuild") {
     workingDir = file("frontend")
     commandLine(pnpmExecutable, "run", "build")
     dependsOn(frontendInstall)
     enabled = !skipFrontend
 }
 
-val verifyNoFrontendFallbackHtml by tasks.registering {
+val verifyNoFrontendFallbackHtml = tasks.register("verifyNoFrontendFallbackHtml") {
     if (!skipFrontend) {
         dependsOn(frontendBuild)
     }
