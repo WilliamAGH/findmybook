@@ -76,8 +76,8 @@ class BookTest {
     @Test
     void should_ExcludeMalformedMetadata_When_SettersReceiveNullOrBlankEntries() {
         Book book = new Book();
-        List<Book.CollectionAssignment> collections = new ArrayList<>();
-        Book.CollectionAssignment collection = new Book.CollectionAssignment();
+        List<CollectionAssignment> collections = new ArrayList<>();
+        CollectionAssignment collection = new CollectionAssignment();
         collections.add(collection);
         collections.add(null);
         Map<String, Serializable> qualifiers = new HashMap<>();
@@ -88,8 +88,8 @@ class BookTest {
         List<String> recommendationIds = new ArrayList<>(List.of(" first ", "second"));
         recommendationIds.add(null);
         recommendationIds.add("   ");
-        List<Book.Edition> editions = new ArrayList<>();
-        Book.Edition edition = new Book.Edition();
+        List<Edition> editions = new ArrayList<>();
+        Edition edition = new Edition();
         editions.add(edition);
         editions.add(null);
         List<String> categories = new ArrayList<>(List.of(" Fiction ", "History"));
@@ -118,5 +118,21 @@ class BookTest {
         assertThat(book.getQualifiers()).containsOnly(Map.entry("valid", true));
         assertThat(book.getCachedRecommendationIds()).containsExactly("first", "second", "third");
         assertThat(book.getOtherEditions()).containsExactly(edition);
+    }
+
+    @Test
+    void should_TreatSubclassOverridingGetIdAsEqual_When_OverriddenIdMatches() {
+        Book plain = new Book();
+        plain.setId("book-1");
+        Book subclass = new Book() {
+            @Override
+            public String getId() {
+                return "book-1";
+            }
+        };
+
+        assertThat(plain).isEqualTo(subclass);
+        assertThat(subclass).isEqualTo(plain);
+        assertThat(subclass).hasSameHashCodeAs(plain);
     }
 }

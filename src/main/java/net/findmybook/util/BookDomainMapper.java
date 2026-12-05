@@ -6,7 +6,7 @@ import net.findmybook.dto.BookDetail;
 import net.findmybook.dto.BookListItem;
 import net.findmybook.dto.EditionSummary;
 import net.findmybook.model.Book;
-import net.findmybook.model.Book.Edition;
+import net.findmybook.model.Edition;
 import net.findmybook.model.image.CoverImages;
 import net.findmybook.util.cover.CoverUrlResolver;
 import net.findmybook.util.cover.CoverUrlValidator;

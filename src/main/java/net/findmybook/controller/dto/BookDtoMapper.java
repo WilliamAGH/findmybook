@@ -13,6 +13,7 @@ import net.findmybook.dto.BookDetail;
 import net.findmybook.dto.BookListItem;
 import net.findmybook.dto.EditionSummary;
 import net.findmybook.model.Book;
+import net.findmybook.model.CollectionAssignment;
 import net.findmybook.model.image.CoverImages;
 import net.findmybook.model.image.CoverImageSource;
 import net.findmybook.support.qualifier.QualifierAttributes;
@@ -679,7 +680,7 @@ public final class BookDtoMapper {
     }
 
     private static List<CollectionDto> mapCollections(Book book) {
-        List<Book.CollectionAssignment> assignments = book.getCollections();
+        List<CollectionAssignment> assignments = book.getCollections();
         if (assignments == null || assignments.isEmpty()) {
             return List.of();
         }

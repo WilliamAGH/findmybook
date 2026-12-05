@@ -1,6 +1,7 @@
 package net.findmybook.service;
 
 import net.findmybook.model.Book;
+import net.findmybook.model.Edition;
 import net.findmybook.model.image.CoverImages;
 import net.findmybook.util.ApplicationConstants;
 import net.findmybook.util.cover.CoverSourceMapper;
@@ -68,14 +69,14 @@ final class PostgresBookDetailHydrator {
                          lower(b.title)
                 """;
         try {
-            List<Book.Edition> editions = jdbcTemplate.query(sql,
+            List<Edition> editions = jdbcTemplate.query(sql,
                     ps -> {
                         ps.setString(1, PROVIDER_GOOGLE_BOOKS);
                         ps.setObject(2, canonicalId);
                         ps.setObject(3, canonicalId);
                     },
                     (rs, rowNum) -> {
-                        Book.Edition info = new Book.Edition();
+                        Edition info = new Edition();
                         info.setGoogleBooksId(rs.getString("google_books_id"));
                         info.setType(rs.getString("cluster_method"));
                         String slug = rs.getString("slug");
