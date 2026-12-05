@@ -6,13 +6,14 @@ import net.findmybook.util.CategoryNormalizer;
 import net.findmybook.util.DateParsingUtils;
 import net.findmybook.util.IsbnUtils;
 import org.springframework.util.StringUtils;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import static net.findmybook.mapper.GoogleBooksJsonSupport.getIntValue;
 import static net.findmybook.mapper.GoogleBooksJsonSupport.getTextValue;
 
@@ -25,8 +26,8 @@ import static net.findmybook.mapper.GoogleBooksJsonSupport.getTextValue;
  * identifier construction to {@link GoogleBooksIdentifierExtractor}.
  */
 @Component
-@Slf4j
 public class GoogleBooksMapper implements ExternalBookMapper {
+    private static final Logger log = LoggerFactory.getLogger(GoogleBooksMapper.class);
 
     private static final String SOURCE_NAME = "GOOGLE_BOOKS";
 

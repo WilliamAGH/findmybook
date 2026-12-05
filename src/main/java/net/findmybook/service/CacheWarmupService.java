@@ -1,6 +1,5 @@
 package net.findmybook.service;
 
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -10,14 +9,16 @@ import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Warms up critical caches on application startup to prevent first-request delays.
  * Also provides scheduled refresh to keep cache warm.
  */
 @Service
-@Slf4j
 public class CacheWarmupService {
+    private static final Logger log = LoggerFactory.getLogger(CacheWarmupService.class);
 
     private static final Duration MIN_BESTSELLER_WARMUP_INTERVAL = Duration.ofSeconds(5);
 
@@ -42,10 +43,10 @@ public class CacheWarmupService {
     @EventListener(ApplicationReadyEvent.class)
     public void warmupCachesOnStartup() {
         log.info("Starting cache warmup...");
-        
+
         // Warm NYT bestsellers cache
         warmupBestsellersCache();
-        
+
         log.info("Cache warmup completed");
     }
 

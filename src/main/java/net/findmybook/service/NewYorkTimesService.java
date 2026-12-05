@@ -19,7 +19,6 @@ import net.findmybook.util.LoggingUtils;
 import net.findmybook.util.PagingUtils;
 import org.springframework.util.StringUtils;
 import net.findmybook.util.cover.CoverPrioritizer;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.annotation.Cacheable;
 import jakarta.annotation.Nullable;
@@ -39,10 +38,12 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
-@Slf4j
 public class NewYorkTimesService {
+    private static final Logger log = LoggerFactory.getLogger(NewYorkTimesService.class);
 
     // S3 no longer used as read source for NYT bestsellers
     private final WebClient webClient;

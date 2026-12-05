@@ -183,7 +183,7 @@ class NytBestsellerPersistenceCollaboratorTest {
         );
 
         assertThat(aggregate).isNotNull();
-        assertThat(aggregate.getAuthors()).containsExactly("JANE DOE", "JOHN ROE");
+        assertThat(aggregate.authors()).containsExactly("JANE DOE", "JOHN ROE");
     }
 
     @Test
@@ -202,8 +202,8 @@ class NytBestsellerPersistenceCollaboratorTest {
         );
 
         assertThat(aggregate).isNotNull();
-        assertThat(aggregate.getIdentifiers().getExternalId()).isEqualTo("nyt://book/uri-identity-fixture");
-        assertThat(aggregate.getIdentifiers().getCanonicalVolumeLink()).isEqualTo("nyt://book/uri-identity-fixture");
+        assertThat(aggregate.identifiers().externalId()).isEqualTo("nyt://book/uri-identity-fixture");
+        assertThat(aggregate.identifiers().canonicalVolumeLink()).isEqualTo("nyt://book/uri-identity-fixture");
     }
 
     @Test
@@ -237,12 +237,12 @@ class NytBestsellerPersistenceCollaboratorTest {
         );
 
         assertThat(aggregateWithUri).isNotNull();
-        assertThat(aggregateWithUri.getIdentifiers().getExternalId())
+        assertThat(aggregateWithUri.identifiers().externalId())
             .isEqualTo("nyt://book/stable-identity-fixture");
         assertThat(aggregateWithBothIsbns).isNotNull();
-        assertThat(aggregateWithBothIsbns.getIdentifiers().getExternalId()).isEqualTo("9780306406157");
+        assertThat(aggregateWithBothIsbns.identifiers().externalId()).isEqualTo("9780306406157");
         assertThat(aggregateWithIsbn10).isNotNull();
-        assertThat(aggregateWithIsbn10.getIdentifiers().getExternalId()).isEqualTo("0306406152");
+        assertThat(aggregateWithIsbn10.identifiers().externalId()).isEqualTo("0306406152");
     }
 
     @Test
@@ -336,7 +336,7 @@ class NytBestsellerPersistenceCollaboratorTest {
             canonicalUpserts.incrementAndGet();
             integrationJdbcTemplate.update(
                 "INSERT INTO books (id, title, isbn13, isbn10) VALUES (?, ?, ?, ?)",
-                bookId, aggregate.getTitle(), aggregate.getIsbn13(), aggregate.getIsbn10()
+                bookId, aggregate.title(), aggregate.isbn13(), aggregate.isbn10()
             );
             integrationJdbcTemplate.update(
                 """
@@ -346,10 +346,10 @@ class NytBestsellerPersistenceCollaboratorTest {
                 """,
                 "seed-" + canonicalUpserts.get(),
                 bookId,
-                aggregate.getIdentifiers().getExternalId(),
-                aggregate.getIdentifiers().getProviderIsbn13(),
-                aggregate.getIdentifiers().getProviderIsbn10(),
-                aggregate.getIdentifiers().getCanonicalVolumeLink()
+                aggregate.identifiers().externalId(),
+                aggregate.identifiers().providerIsbn13(),
+                aggregate.identifiers().providerIsbn10(),
+                aggregate.identifiers().canonicalVolumeLink()
             );
             return BookUpsertService.UpsertResult.builder()
                 .bookId(bookId)

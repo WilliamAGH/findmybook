@@ -5,7 +5,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import lombok.extern.slf4j.Slf4j;
 import net.findmybook.dto.BookAggregate;
 import net.findmybook.service.image.CoverPersistenceService;
 import net.findmybook.support.cover.CoverImageUrlSelector;
@@ -17,13 +16,15 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Persists and evaluates cover image links for books.
  */
 @Service
-@Slf4j
 public class BookImageLinkPersistenceService {
+    private static final Logger log = LoggerFactory.getLogger(BookImageLinkPersistenceService.class);
 
     private static final String PLACEHOLDER_FILENAME = "placeholder-book-cover.svg";
     private static final Set<String> DISALLOWED_IMAGE_TYPES = Set.of("preferred", "fallback", "s3");
@@ -42,11 +43,11 @@ public class BookImageLinkPersistenceService {
      * normalized links plus canonical URL metadata for downstream events.
      */
     public ImageLinkPersistenceResult persistImageLinks(UUID bookId, @Nullable BookAggregate.ExternalIdentifiers identifiers) {
-        if (identifiers == null || identifiers.getImageLinks() == null || identifiers.getImageLinks().isEmpty()) {
+        if (identifiers == null || identifiers.imageLinks() == null || identifiers.imageLinks().isEmpty()) {
             return ImageLinkPersistenceResult.empty();
         }
 
-        Map<String, String> normalizedImageLinks = collectNormalizedImageLinks(identifiers.getImageLinks());
+        Map<String, String> normalizedImageLinks = collectNormalizedImageLinks(identifiers.imageLinks());
         if (normalizedImageLinks.isEmpty()) {
             return ImageLinkPersistenceResult.empty();
         }
@@ -69,7 +70,7 @@ public class BookImageLinkPersistenceService {
             return ImageLinkPersistenceResult.empty();
         }
 
-        String source = identifiers.getSource() != null ? identifiers.getSource() : "GOOGLE_BOOKS";
+        String source = identifiers.source() != null ? identifiers.source() : "GOOGLE_BOOKS";
         String fallbackCanonicalImageUrl = CoverImageUrlSelector.selectPreferredImageUrl(normalizedImageLinks);
         try {
             CoverPersistenceService.PersistenceResult result = coverPersistenceService.persistFromGoogleImageLinks(

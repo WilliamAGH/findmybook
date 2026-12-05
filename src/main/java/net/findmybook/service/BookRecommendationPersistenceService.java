@@ -5,7 +5,6 @@ import net.findmybook.util.IdGenerator;
 import net.findmybook.util.JdbcUtils;
 import net.findmybook.util.UuidUtils;
 import reactor.core.scheduler.Schedulers;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -19,16 +18,18 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.Objects;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Persists recommendation relationships to Postgres so downstream flows (e.g. similarity)
  * can reuse Postgres/S3 data before touching external APIs.
  */
 @Service
-@Slf4j
 public class BookRecommendationPersistenceService {
+    private static final Logger log = LoggerFactory.getLogger(BookRecommendationPersistenceService.class);
 
-    
+
     private static final String PIPELINE_SOURCE = "RECOMMENDATION_PIPELINE";
     private static final double SCORE_NORMALIZER = 10.0d; // keeps stored scores within 0..1 range
 

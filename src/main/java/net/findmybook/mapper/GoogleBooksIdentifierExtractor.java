@@ -3,11 +3,12 @@ package net.findmybook.mapper;
 import tools.jackson.databind.JsonNode;
 import net.findmybook.dto.BookAggregate;
 import net.findmybook.util.ImageUrlEnhancer;
-import lombok.extern.slf4j.Slf4j;
 
 import java.util.HashMap;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import static net.findmybook.mapper.GoogleBooksJsonSupport.getBooleanValue;
 import static net.findmybook.mapper.GoogleBooksJsonSupport.getDoubleValue;
 import static net.findmybook.mapper.GoogleBooksJsonSupport.getIntValue;
@@ -20,8 +21,8 @@ import static net.findmybook.mapper.GoogleBooksJsonSupport.getTextValue;
  * <p>Separated from {@link GoogleBooksMapper} to keep the mapper focused on
  * top-level orchestration while this class owns the identifier-building logic.</p>
  */
-@Slf4j
 final class GoogleBooksIdentifierExtractor {
+    private static final Logger log = LoggerFactory.getLogger(GoogleBooksIdentifierExtractor.class);
 
     private static final String SOURCE_NAME = "GOOGLE_BOOKS";
 

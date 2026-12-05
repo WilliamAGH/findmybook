@@ -122,7 +122,7 @@ class BookUpsertImageLinksEventTest {
 
         BookUpsertService.UpsertResult result = bookUpsertService.upsert(aggregate);
 
-        assertThat(result.getBookId()).isEqualTo(bookId);
+        assertThat(result.bookId()).isEqualTo(bookId);
 
         List<BookUpsertEvent> events = eventCollector.eventsForBook(bookId.toString());
 
@@ -150,24 +150,24 @@ class BookUpsertImageLinksEventTest {
 
         try {
             BookUpsertService.UpsertResult firstResult = bookUpsertService.upsert(firstAggregate);
-            createdBookIds.add(firstResult.getBookId());
+            createdBookIds.add(firstResult.bookId());
             BookUpsertService.UpsertResult secondResult = bookUpsertService.upsert(secondAggregate);
-            createdBookIds.add(secondResult.getBookId());
+            createdBookIds.add(secondResult.bookId());
 
-            assertThat(firstResult.getBookId()).isNotEqualTo(secondResult.getBookId());
-            assertThat(firstResult.getSlug()).isEqualTo("shared-title-" + firstResult.getBookId());
-            assertThat(secondResult.getSlug()).isEqualTo("shared-title-" + secondResult.getBookId());
-            assertThat(firstResult.getSlug()).hasSizeLessThanOrEqualTo(100);
-            assertThat(secondResult.getSlug()).hasSizeLessThanOrEqualTo(100);
+            assertThat(firstResult.bookId()).isNotEqualTo(secondResult.bookId());
+            assertThat(firstResult.slug()).isEqualTo("shared-title-" + firstResult.bookId());
+            assertThat(secondResult.slug()).isEqualTo("shared-title-" + secondResult.bookId());
+            assertThat(firstResult.slug()).hasSizeLessThanOrEqualTo(100);
+            assertThat(secondResult.slug()).hasSizeLessThanOrEqualTo(100);
 
             List<String> persistedSlugs = jdbcTemplate.query(
                 "SELECT slug FROM books WHERE id IN (?, ?)",
                 (resultSet, rowNumber) -> resultSet.getString("slug"),
-                firstResult.getBookId(),
-                secondResult.getBookId()
+                firstResult.bookId(),
+                secondResult.bookId()
             );
             assertThat(persistedSlugs)
-                .containsExactlyInAnyOrder(firstResult.getSlug(), secondResult.getSlug());
+                .containsExactlyInAnyOrder(firstResult.slug(), secondResult.slug());
         } finally {
             createdBookIds.forEach(this::deleteBookFixture);
             jdbcTemplate.update("DELETE FROM authors WHERE name IN (?, ?)", firstAuthor, secondAuthor);
@@ -196,7 +196,7 @@ class BookUpsertImageLinksEventTest {
             .build();
 
         BookUpsertService.UpsertResult result = bookUpsertService.upsert(aggregate);
-        assertThat(result.getBookId()).isEqualTo(invalidBookId);
+        assertThat(result.bookId()).isEqualTo(invalidBookId);
 
         Integer persistedRows = jdbcTemplate.queryForObject(
             "SELECT COUNT(*) FROM book_image_links WHERE book_id = ?",

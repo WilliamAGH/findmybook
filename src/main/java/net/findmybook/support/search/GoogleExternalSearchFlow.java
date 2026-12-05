@@ -1,7 +1,6 @@
 package net.findmybook.support.search;
 
 import tools.jackson.databind.JsonNode;
-import lombok.extern.slf4j.Slf4j;
 import net.findmybook.mapper.GoogleBooksMapper;
 import net.findmybook.model.Book;
 import net.findmybook.service.GoogleApiFetcher;
@@ -14,6 +13,8 @@ import reactor.core.publisher.Flux;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Shared Google Books fallback flow used by paginated and realtime search pipelines.
@@ -21,8 +22,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <p>This class keeps provider normalization, mapping, and filtering behavior aligned so
  * multiple services do not re-implement the same pipeline differently.</p>
  */
-@Slf4j
 public final class GoogleExternalSearchFlow {
+    private static final Logger log = LoggerFactory.getLogger(GoogleExternalSearchFlow.class);
 
     private final Optional<GoogleApiFetcher> googleApiFetcher;
     private final Optional<GoogleBooksMapper> googleBooksMapper;

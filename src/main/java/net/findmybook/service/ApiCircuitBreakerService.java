@@ -11,15 +11,16 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Keeps each Google Books quota guard internally consistent while requests arrive concurrently.
  */
-@Slf4j
 @Service
 public class ApiCircuitBreakerService {
+    private static final Logger log = LoggerFactory.getLogger(ApiCircuitBreakerService.class);
 
     private static final ZoneId QUOTA_RESET_TIMEZONE = ZoneId.of("America/Los_Angeles");
     private static final int FAILURE_THRESHOLD = 1;

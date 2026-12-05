@@ -6,12 +6,13 @@ import net.findmybook.util.IsbnUtils;
 import net.findmybook.util.JdbcUtils;
 import net.findmybook.util.UuidUtils;
 import org.springframework.util.StringUtils;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import static net.findmybook.util.ApplicationConstants.Database.Queries.BOOK_BY_ID;
 import static net.findmybook.util.ApplicationConstants.Database.Queries.BOOK_BY_ISBN10;
 import static net.findmybook.util.ApplicationConstants.Database.Queries.BOOK_BY_ISBN13;
@@ -21,8 +22,8 @@ import static net.findmybook.util.ApplicationConstants.Database.Queries.BOOK_BY_
  * across the codebase. Provides consistent book ID resolution by ISBN13, ISBN10, and external IDs.
  */
 @Service
-@Slf4j
 public class BookLookupService {
+    private static final Logger log = LoggerFactory.getLogger(BookLookupService.class);
 
     private final JdbcTemplate jdbcTemplate;
 

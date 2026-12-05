@@ -12,7 +12,6 @@ import net.findmybook.service.ApiCircuitBreakerService;
 import net.findmybook.service.S3CoverCleanupService;
 import net.findmybook.service.s3.DryRunSummary;
 import net.findmybook.service.s3.MoveActionSummary;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -29,6 +28,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * REST controller for administrative operations.
@@ -38,8 +39,8 @@ import java.util.function.Supplier;
  */
 @RestController
 @RequestMapping("/admin")
-@Slf4j
 public class AdminController {
+    private static final Logger log = LoggerFactory.getLogger(AdminController.class);
 
     /**
      * Externalized S3 cleanup configuration injected via {@code @Value} properties.

@@ -254,7 +254,7 @@ public class NytBestsellerPayloadMapper {
         if (StringUtils.hasText(imageUrl)) {
             imageLinks.put("thumbnail", imageUrl);
         }
-        BookAggregate.ExternalIdentifiers.ExternalIdentifiersBuilder builder =
+        BookAggregate.ExternalIdentifiers.Builder builder =
             BookAggregate.ExternalIdentifiers.builder()
                 .source("NEW_YORK_TIMES")
                 .externalId(externalId)

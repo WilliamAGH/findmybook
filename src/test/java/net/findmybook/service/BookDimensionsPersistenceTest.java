@@ -328,7 +328,7 @@ class BookDimensionsPersistenceTest {
 
         Map<String, Object> row = jdbcTemplate.queryForMap(
             "SELECT height, width, thickness, weight_grams FROM book_dimensions WHERE book_id = ?",
-            result.getBookId()
+            result.bookId()
         );
 
         assertThat((BigDecimal) row.get("height")).isEqualByComparingTo("24.0");
@@ -350,7 +350,7 @@ class BookDimensionsPersistenceTest {
 
         Map<String, Object> row = jdbcTemplate.queryForMap(
             "SELECT height, width, thickness FROM book_dimensions WHERE book_id = ?",
-            result.getBookId()
+            result.bookId()
         );
 
         assertThat((BigDecimal) row.get("height")).isEqualByComparingTo("24.0");
@@ -375,7 +375,7 @@ class BookDimensionsPersistenceTest {
         Integer countBefore = jdbcTemplate.queryForObject(
             "SELECT COUNT(*) FROM book_dimensions WHERE book_id = ?",
             Integer.class,
-            initial.getBookId()
+            initial.bookId()
         );
         assertThat(countBefore).isEqualTo(1);
 
@@ -389,7 +389,7 @@ class BookDimensionsPersistenceTest {
         Integer countAfter = jdbcTemplate.queryForObject(
             "SELECT COUNT(*) FROM book_dimensions WHERE book_id = ?",
             Integer.class,
-            initial.getBookId()
+            initial.bookId()
         );
         assertThat(countAfter).isZero();
     }

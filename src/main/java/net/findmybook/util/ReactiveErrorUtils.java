@@ -1,15 +1,17 @@
 package net.findmybook.util;
 
-import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Function;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-@Slf4j
 public final class ReactiveErrorUtils {
+    private static final Logger log = LoggerFactory.getLogger(ReactiveErrorUtils.class);
+
     private ReactiveErrorUtils() {
     }
 

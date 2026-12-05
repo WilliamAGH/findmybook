@@ -5,9 +5,10 @@ import java.net.URISyntaxException;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ResponseBody;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.util.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Controller for serving the robots.txt file with dynamic content based on environment
@@ -22,8 +23,8 @@ import org.springframework.util.StringUtils;
  * - Logs environment detection information for debugging
  */
 @Controller
-@Slf4j
 public class RobotsController {
+    private static final Logger log = LoggerFactory.getLogger(RobotsController.class);
 
 
     @Value("${coolify.url:}")
@@ -51,9 +52,9 @@ public class RobotsController {
 
     /**
      * Generates and serves the robots.txt file with environment-specific content
-     * 
+     *
      * @return String containing the appropriate robots.txt content
-     * 
+     *
      * @implNote Checks environment variables to determine if running in production
      * Returns permissive rules for production environment with main branch
      * Returns restrictive rules for all other environments to prevent crawler indexing

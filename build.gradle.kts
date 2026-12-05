@@ -117,9 +117,6 @@ dependencies {
     implementation("com.vladsch.flexmark:flexmark-ext-gfm-tasklist:0.64.8")
     implementation("com.vladsch.flexmark:flexmark-ext-tables:0.64.8")
 
-    compileOnly("org.projectlombok:lombok:1.18.40")
-    annotationProcessor("org.projectlombok:lombok:1.18.40")
-
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-cache-test")
     testImplementation("org.springframework.boot:spring-boot-webmvc-test")

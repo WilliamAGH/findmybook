@@ -5,11 +5,12 @@ import net.findmybook.model.image.ImageDetails;
 import net.findmybook.model.image.ImageProvenance;
 import net.findmybook.model.image.ImageSourceName;
 import net.findmybook.util.cover.UrlSourceDetector;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Handles image provenance tracking for audit and debugging purposes.
@@ -21,9 +22,9 @@ import java.util.Collections;
  * @author William Callahan
  * @since 0.9.0
  */
-@Slf4j
 @Component
 public class ImageProvenanceHandler {
+    private static final Logger log = LoggerFactory.getLogger(ImageProvenanceHandler.class);
 
     /**
      * Records the final selected image in provenance data.

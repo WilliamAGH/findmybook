@@ -1,6 +1,5 @@
 package net.findmybook.service;
 
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.Comparator;
@@ -8,6 +7,8 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.PriorityBlockingQueue;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * In-memory queue for backfill tasks.
@@ -29,18 +30,19 @@ import java.util.concurrent.PriorityBlockingQueue;
  * - Memory: ~100 bytes/task vs database row + indexes
  */
 @Service
-@Slf4j
 public class BackfillQueueService {
-    
+    private static final Logger log = LoggerFactory.getLogger(BackfillQueueService.class);
+
+
     // Deduplication: track source|sourceId keys already queued
     private final ConcurrentMap<String, Boolean> dedupeSet = new ConcurrentHashMap<>();
-    
+
     // Priority queue: lower priority value = processed first
     private final BlockingQueue<BackfillTask> queue = new PriorityBlockingQueue<>(
         100,
         Comparator.comparingInt(BackfillTask::priority)
     );
-    
+
     /**
      * Enqueue a task (idempotent via dedupe set).
      * <p>
@@ -55,15 +57,15 @@ public class BackfillQueueService {
      */
     public boolean enqueue(String source, String sourceId, int priority) {
         String dedupeKey = source + "|" + sourceId;
-        
+
         // Idempotent check - putIfAbsent returns null if key was absent
         if (dedupeSet.putIfAbsent(dedupeKey, Boolean.TRUE) != null) {
             log.debug("Task already queued (dedupe): {}", dedupeKey);
             return false; // Already queued
         }
-        
+
         BackfillTask task = new BackfillTask(source, sourceId, priority, dedupeKey, 0);
-        
+
         boolean added = queue.offer(task);
         if (!added) {
             // Queue full (shouldn't happen with unbounded PriorityBlockingQueue)
@@ -72,10 +74,10 @@ public class BackfillQueueService {
         } else {
             log.debug("Enqueued task: {} (priority={})", dedupeKey, priority);
         }
-        
+
         return added;
     }
-    
+
     /**
      * Take next task from queue (BLOCKS until available).
      * <p>
@@ -90,7 +92,7 @@ public class BackfillQueueService {
     public BackfillTask take() throws InterruptedException {
         return queue.take();
     }
-    
+
     /**
      * Mark task as completed (remove from dedupe set).
      * <p>
@@ -104,7 +106,7 @@ public class BackfillQueueService {
         dedupeSet.remove(task.dedupeKey());
         log.debug("Task completed: {}", task.dedupeKey());
     }
-    
+
     /**
      * Re-enqueue task for retry (stays in dedupe set).
      * <p>
@@ -117,7 +119,7 @@ public class BackfillQueueService {
         queue.offer(task);
         log.debug("Task re-enqueued for retry: {} (attempt {})", task.dedupeKey(), task.attempts());
     }
-    
+
     /**
      * Get current queue size (for monitoring/debugging).
      *
@@ -126,7 +128,7 @@ public class BackfillQueueService {
     public int getQueueSize() {
         return queue.size();
     }
-    
+
     /**
      * Get current dedupe set size (for monitoring/debugging).
      * <p>
@@ -137,7 +139,7 @@ public class BackfillQueueService {
     public int getDedupeSize() {
         return dedupeSet.size();
     }
-    
+
     /**
      * Backfill task record.
      * <p>

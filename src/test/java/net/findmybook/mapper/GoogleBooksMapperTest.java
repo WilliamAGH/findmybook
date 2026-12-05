@@ -29,10 +29,10 @@ class GoogleBooksMapperTest {
         BookAggregate aggregate = mapper.map(json);
 
         assertThat(aggregate).isNotNull();
-        assertThat(aggregate.getTitle()).isEqualTo("The Google Story (2018 Updated Edition)");
-        assertThat(aggregate.getSubtitle()).isEqualTo("Inside the Hottest Business, Media, and Technology Success of Our Time");
-        assertThat(aggregate.getPublisher()).isEqualTo("Random House Publishing Group");
-        assertThat(aggregate.getPageCount()).isEqualTo(384);
+        assertThat(aggregate.title()).isEqualTo("The Google Story (2018 Updated Edition)");
+        assertThat(aggregate.subtitle()).isEqualTo("Inside the Hottest Business, Media, and Technology Success of Our Time");
+        assertThat(aggregate.publisher()).isEqualTo("Random House Publishing Group");
+        assertThat(aggregate.pageCount()).isEqualTo(384);
     }
 
     @Test
@@ -41,11 +41,11 @@ class GoogleBooksMapperTest {
 
         BookAggregate aggregate = mapper.map(json);
 
-        assertThat(aggregate.getIsbn13()).isEqualTo("9780440335702");
-        assertThat(aggregate.getIsbn10()).isEqualTo("0440335701");
-        assertThat(aggregate.getAuthors())
+        assertThat(aggregate.isbn13()).isEqualTo("9780440335702");
+        assertThat(aggregate.isbn10()).isEqualTo("0440335701");
+        assertThat(aggregate.authors())
             .containsExactly("David A. Vise", "Mark Malseed");
-        assertThat(aggregate.getCategories())
+        assertThat(aggregate.categories())
             .containsExactly(
                 "Business & Economics",
                 "Entrepreneurship",
@@ -71,7 +71,7 @@ class GoogleBooksMapperTest {
         BookAggregate aggregate = mapper.map(volume);
 
         assertThat(aggregate).isNotNull();
-        assertThat(aggregate.getAuthors()).containsExactly("\"JANE DOE\",");
+        assertThat(aggregate.authors()).containsExactly("\"JANE DOE\",");
     }
 
     @Test
@@ -79,15 +79,15 @@ class GoogleBooksMapperTest {
         JsonNode json = loadFixture("/fixtures/google-books-sample.json");
 
         BookAggregate aggregate = mapper.map(json);
-        BookAggregate.ExternalIdentifiers ids = aggregate.getIdentifiers();
+        BookAggregate.ExternalIdentifiers ids = aggregate.identifiers();
 
         assertThat(ids).isNotNull();
-        assertThat(ids.getSource()).isEqualTo("GOOGLE_BOOKS");
-        assertThat(ids.getExternalId()).isEqualTo("zyTCAlFPjgYC");
-        assertThat(ids.getImageLinks())
+        assertThat(ids.source()).isEqualTo("GOOGLE_BOOKS");
+        assertThat(ids.externalId()).isEqualTo("zyTCAlFPjgYC");
+        assertThat(ids.imageLinks())
             .containsKeys("smallThumbnail", "thumbnail", "large");
-        assertThat(ids.getAverageRating()).isEqualTo(4.0);
-        assertThat(ids.getRatingsCount()).isEqualTo(4);
+        assertThat(ids.averageRating()).isEqualTo(4.0);
+        assertThat(ids.ratingsCount()).isEqualTo(4);
     }
 
     @Test
@@ -95,12 +95,12 @@ class GoogleBooksMapperTest {
         JsonNode json = loadFixture("/fixtures/google-books-sample.json");
 
         BookAggregate aggregate = mapper.map(json);
-        BookAggregate.Dimensions dimensions = aggregate.getDimensions();
+        BookAggregate.Dimensions dimensions = aggregate.dimensions();
 
         assertThat(dimensions).isNotNull();
-        assertThat(dimensions.getHeight()).isEqualTo("24.00 cm");
-        assertThat(dimensions.getWidth()).isNull();
-        assertThat(dimensions.getThickness()).isNull();
+        assertThat(dimensions.height()).isEqualTo("24.00 cm");
+        assertThat(dimensions.width()).isNull();
+        assertThat(dimensions.thickness()).isNull();
     }
 
     @Test

@@ -113,16 +113,16 @@ class BookDataOrchestratorPersistenceScenariosTest {
         verify(bookUpsertService).upsert(aggregateCaptor.capture());
 
         BookAggregate aggregate = aggregateCaptor.getValue();
-        assertThat(aggregate.getTitle()).isEqualTo("Fallback Title");
-        assertThat(aggregate.getAuthors()).containsExactly("Author Example");
-        assertThat(aggregate.getDescription()).isEqualTo("Fallback summary");
-        assertThat(aggregate.getLanguage()).isEqualTo("en");
-        assertThat(aggregate.getPublisher()).isEqualTo("Fallback Publishing");
-        assertThat(aggregate.getPageCount()).isEqualTo(321);
-        assertThat(aggregate.getPublishedDate()).isEqualTo(LocalDate.parse(publishedDate));
-        assertThat(aggregate.getCategories()).containsExactly("Fiction");
-        assertThat(aggregate.getIdentifiers().getSource()).isEqualTo("OPEN_LIBRARY");
-        assertThat(aggregate.getIdentifiers().getImageLinks()).containsEntry("thumbnail", "https://example.com/cover.jpg");
+        assertThat(aggregate.title()).isEqualTo("Fallback Title");
+        assertThat(aggregate.authors()).containsExactly("Author Example");
+        assertThat(aggregate.description()).isEqualTo("Fallback summary");
+        assertThat(aggregate.language()).isEqualTo("en");
+        assertThat(aggregate.publisher()).isEqualTo("Fallback Publishing");
+        assertThat(aggregate.pageCount()).isEqualTo(321);
+        assertThat(aggregate.publishedDate()).isEqualTo(LocalDate.parse(publishedDate));
+        assertThat(aggregate.categories()).containsExactly("Fiction");
+        assertThat(aggregate.identifiers().source()).isEqualTo("OPEN_LIBRARY");
+        assertThat(aggregate.identifiers().imageLinks()).containsEntry("thumbnail", "https://example.com/cover.jpg");
     }
 
     @Test
@@ -375,7 +375,7 @@ class BookDataOrchestratorPersistenceScenariosTest {
         assertThat(lastSubscribedAt.get() - startedAtNanos).isBetween(0L, Duration.ofSeconds(2).toNanos());
         ArgumentCaptor<BookAggregate> aggregate = ArgumentCaptor.forClass(BookAggregate.class);
         verify(bookUpsertService).upsert(aggregate.capture());
-        assertThat(aggregate.getValue().getDescription()).isEqualTo(description);
+        assertThat(aggregate.getValue().description()).isEqualTo(description);
     }
 
     @Test

@@ -7,7 +7,6 @@ import tools.jackson.databind.node.ObjectNode;
 import net.findmybook.config.SitemapProperties;
 import net.findmybook.service.SitemapService.BookSitemapItem;
 import jakarta.annotation.PostConstruct;
-import lombok.extern.slf4j.Slf4j;
 import jakarta.annotation.Nullable;
 import org.springframework.stereotype.Service;
 
@@ -17,15 +16,17 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Builds sitemap snapshots from Postgres and synchronizes supporting artifacts (S3 JSON, cover probes, API warmups).
  */
 @Service
-@Slf4j
 public class BookSitemapService {
+    private static final Logger log = LoggerFactory.getLogger(BookSitemapService.class);
 
-    
+
     private final SitemapService sitemapService;
     private final SitemapProperties sitemapProperties;
     private final ObjectMapper objectMapper;

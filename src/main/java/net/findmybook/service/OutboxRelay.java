@@ -1,7 +1,5 @@
 package net.findmybook.service;
 
-import lombok.Value;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,6 +14,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Relays committed transactional-outbox events to WebSocket clients and marks
@@ -26,8 +26,8 @@ import java.util.UUID;
  * Spring's scheduler log the same exception again.</p>
  */
 @Service
-@Slf4j
 public class OutboxRelay {
+    private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
 
     private final JdbcTemplate jdbcTemplate;
     private final SimpMessagingTemplate messagingTemplate;
@@ -100,25 +100,25 @@ public class OutboxRelay {
         for (OutboxEvent event : events) {
             try {
                 // Publish to WebSocket
-                messagingTemplate.convertAndSend(event.getTopic(), event.getPayload());
+                messagingTemplate.convertAndSend(event.topic(), event.payload());
             } catch (MessagingException | IllegalArgumentException | IllegalStateException ex) {
                 log.warn("Failed to relay event {} to topic {}: {}",
-                    event.getEventId(),
-                    event.getTopic(),
+                    event.eventId(),
+                    event.topic(),
                     ex.getMessage()
                 );
 
-                incrementRetryCount(event.getEventId());
+                incrementRetryCount(event.eventId());
                 continue;
             }
 
             // Mark as sent
-            markSent(event.getEventId());
+            markSent(event.eventId());
 
-            if (event.getTopic() != null && event.getTopic().startsWith("/topic/cluster.")) {
+            if (event.topic() != null && event.topic().startsWith("/topic/cluster.")) {
                 clusterEventsRelayed++;
             }
-            log.debug("Relayed event {} to topic {}", event.getEventId(), event.getTopic());
+            log.debug("Relayed event {} to topic {}", event.eventId(), event.topic());
         }
 
         if (clusterEventsRelayed > 0) {
@@ -299,13 +299,7 @@ public class OutboxRelay {
     /**
      * Outbox event data.
      */
-    @Value
-    private static class OutboxEvent {
-        UUID eventId;
-        String topic;
-        String payload;
-        int retryCount;
-    }
+    private record OutboxEvent(UUID eventId, String topic, String payload, int retryCount) {}
 
     /**
      * Outbox statistics for monitoring.

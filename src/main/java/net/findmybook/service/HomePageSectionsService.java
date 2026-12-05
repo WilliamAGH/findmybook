@@ -9,7 +9,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import lombok.extern.slf4j.Slf4j;
 import net.findmybook.dto.BookCard;
 import net.findmybook.dto.BookDetail;
 import net.findmybook.dto.RecommendationCard;
@@ -21,13 +20,15 @@ import net.findmybook.util.cover.CoverPrioritizer;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Coordinates homepage and book-detail section loading outside the HTTP layer.
  */
 @Service
-@Slf4j
 public class HomePageSectionsService {
+    private static final Logger log = LoggerFactory.getLogger(HomePageSectionsService.class);
 
     private final RecentlyViewedService recentlyViewedService;
     private final RecentBookViewRepository recentBookViewRepository;

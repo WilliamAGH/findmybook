@@ -6,7 +6,6 @@ import net.findmybook.service.BookCollectionPersistenceService;
 import net.findmybook.service.NewYorkTimesService;
 import net.findmybook.util.DateParsingUtils;
 import net.findmybook.util.LoggingUtils;
-import lombok.extern.slf4j.Slf4j;
 import jakarta.annotation.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -19,6 +18,8 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Orchestrates NYT bestseller ingestion from API payload to canonical persistence services.
@@ -27,8 +28,8 @@ import java.util.List;
  *     (per-list and per-entry processing logic).
  */
 @Component
-@Slf4j
 public class NewYorkTimesBestsellerScheduler {
+    private static final Logger log = LoggerFactory.getLogger(NewYorkTimesBestsellerScheduler.class);
 
     private final NewYorkTimesService newYorkTimesService;
     private final JdbcTemplate jdbcTemplate;
