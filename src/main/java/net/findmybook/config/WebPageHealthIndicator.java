@@ -38,7 +38,7 @@ public class WebPageHealthIndicator {
     private final String healthCheckName;
     private final String path;
     private final boolean reportErrorsAsDown;
-    private static final Duration PAGE_TIMEOUT = Duration.ofSeconds(5);
+    static final Duration PAGE_TIMEOUT = Duration.ofSeconds(5);
     private final Duration pageTimeout;
     private final boolean isParentConfigured; // New field
 
@@ -208,7 +208,7 @@ class BookDetailPageHealthIndicator implements ReactiveHealthIndicator {
             @Value("${server.port:8095}") int serverPort,
             @Value("${healthcheck.test-book-id:}") String testBookId,
             @Value("${healthcheck.report-errors-as-down:true}") boolean reportErrorsAsDown) {
-        this(webClientBuilder, serverPort, testBookId, reportErrorsAsDown, Duration.ofSeconds(5));
+        this(webClientBuilder, serverPort, testBookId, reportErrorsAsDown, WebPageHealthIndicator.PAGE_TIMEOUT);
     }
 
     BookDetailPageHealthIndicator(WebClient.Builder webClientBuilder, int serverPort, String testBookId,
