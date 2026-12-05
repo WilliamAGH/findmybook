@@ -14,6 +14,7 @@
  */
 package net.findmybook.config;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.ReactiveHealthIndicator;
@@ -38,6 +39,7 @@ public class WebPageHealthIndicator {
     private final String path;
     private final boolean reportErrorsAsDown;
     private static final Duration PAGE_TIMEOUT = Duration.ofSeconds(5);
+    private final Duration pageTimeout;
     private final boolean isParentConfigured; // New field
 
     /**
@@ -53,6 +55,11 @@ public class WebPageHealthIndicator {
      * @implNote Creates a WebClient with the provided base URL if the parent is configured
      */
     public WebPageHealthIndicator(WebClient.Builder webClientBuilder, String baseUrl, String path, String healthCheckName, boolean reportErrorsAsDown, boolean isParentConfigured) {
+        this(webClientBuilder, baseUrl, path, healthCheckName, reportErrorsAsDown, isParentConfigured, PAGE_TIMEOUT);
+    }
+
+    WebPageHealthIndicator(WebClient.Builder webClientBuilder, String baseUrl, String path, String healthCheckName, boolean reportErrorsAsDown, boolean isParentConfigured, Duration pageTimeout) {
+        this.pageTimeout = pageTimeout;
         this.isParentConfigured = isParentConfigured;
         if (this.isParentConfigured && baseUrl != null) {
             this.webClient = webClientBuilder.clone().baseUrl(baseUrl).build();
@@ -101,7 +108,7 @@ public class WebPageHealthIndicator {
                                 .build();
                     }
                 })
-                .timeout(PAGE_TIMEOUT)
+                .timeout(pageTimeout)
                 .onErrorResume(WebClientResponseException.class, ex -> {
                     // For client errors (4xx) that throw WebClientResponseException
                     Health.Builder healthBuilder = reportErrorsAsDown ? Health.down() : Health.up();
@@ -195,16 +202,22 @@ class BookDetailPageHealthIndicator implements ReactiveHealthIndicator {
      * @implNote Creates a WebPageHealthIndicator delegate if a test book ID is configured
      * Otherwise, remains in an unconfigured state and will return UP with a not_configured detail
      */
+    @Autowired
     public BookDetailPageHealthIndicator(
             WebClient.Builder webClientBuilder,
             @Value("${server.port:8095}") int serverPort,
             @Value("${healthcheck.test-book-id:}") String testBookId,
             @Value("${healthcheck.report-errors-as-down:true}") boolean reportErrorsAsDown) {
+        this(webClientBuilder, serverPort, testBookId, reportErrorsAsDown, Duration.ofSeconds(5));
+    }
+
+    BookDetailPageHealthIndicator(WebClient.Builder webClientBuilder, int serverPort, String testBookId,
+                                  boolean reportErrorsAsDown, Duration pageTimeout) {
         this.testBookId = testBookId;
         this.isConfigured = this.testBookId != null && !this.testBookId.trim().isEmpty();
         if (isConfigured) {
             String baseUrl = "http://localhost:" + serverPort;
-            this.delegate = new WebPageHealthIndicator(webClientBuilder, baseUrl, "/book/" + this.testBookId, "book_detail_page", reportErrorsAsDown, true);
+            this.delegate = new WebPageHealthIndicator(webClientBuilder, baseUrl, "/book/" + this.testBookId, "book_detail_page", reportErrorsAsDown, true, pageTimeout);
         } else {
             this.delegate = null;
         }

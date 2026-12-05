@@ -1,5 +1,6 @@
 package net.findmybook.config;
 
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.health.contributor.Status;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -21,7 +22,7 @@ class BookDetailPageHealthIndicatorTest {
 
         try {
             BookDetailPageHealthIndicator indicator = new BookDetailPageHealthIndicator(
-                WebClient.builder(), server.port(), "healthcheck-book", true);
+                WebClient.builder(), server.port(), "healthcheck-book", true, Duration.ofSeconds(30));
             StepVerifier.create(indicator.health())
                 .assertNext(health -> assertEquals(Status.UP, health.getStatus()))
                 .verifyComplete();
