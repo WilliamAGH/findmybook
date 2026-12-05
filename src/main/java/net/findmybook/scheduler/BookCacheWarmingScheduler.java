@@ -17,7 +17,6 @@ import net.findmybook.service.BookIdentifierResolver;
 import net.findmybook.service.RecentlyViewedService;
 import net.findmybook.util.BookDomainMapper;
 import net.findmybook.util.PagingUtils;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Configuration;
@@ -41,6 +40,8 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.springframework.util.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Scheduler for book data pre-fetching (cache warming functionality disabled)
@@ -52,14 +53,14 @@ import org.springframework.util.StringUtils;
  */
 @Configuration
 @EnableScheduling
-@Slf4j
 public class BookCacheWarmingScheduler {
+    private static final Logger log = LoggerFactory.getLogger(BookCacheWarmingScheduler.class);
 
     private final RecentlyViewedService recentlyViewedService;
     private final ObjectProvider<ApiRequestMonitor> apiRequestMonitorProvider;
     private final BookQueryRepository bookQueryRepository;
     private final BookIdentifierResolver bookIdentifierResolver;
-    
+
     private static final int WARMED_BOOKS_TRACKING_LIMIT = 500;
     private static final long MILLIS_PER_MINUTE = 60_000L;
     private static final int MINUTES_PER_HOUR = 60;
@@ -99,22 +100,22 @@ public class BookCacheWarmingScheduler {
         }
 
         log.info("Starting scheduled book cache warming");
-        
+
         // Get books to warm (recently viewed, popular, etc.)
         List<String> bookIdsToWarm = getBookIdsToWarm();
-        
+
         if (recentlyWarmedBooks.size() > WARMED_BOOKS_TRACKING_LIMIT) {
             recentlyWarmedBooks.clear();
         }
-        
+
         // If no books to warm, we're done
         if (bookIdsToWarm.isEmpty()) {
             log.info("No books to warm in cache");
             return;
         }
-        
+
         AtomicInteger warmedCount = new AtomicInteger(0);
-        
+
         ScheduledExecutorService executor = Executors.newScheduledThreadPool(1);
         List<ScheduledFuture<?>> scheduledTasks = new ArrayList<>();
 
@@ -126,7 +127,7 @@ public class BookCacheWarmingScheduler {
             }
 
             final long delayMillis = MILLIS_PER_MINUTE / rateLimit;
-            
+
             // Check current API call count from metrics if possible
             // Inject ApiRequestMonitor if available
             ApiRequestMonitor apiRequestMonitor = apiRequestMonitorProvider.getIfAvailable();
@@ -135,17 +136,17 @@ public class BookCacheWarmingScheduler {
             }
             int currentHourlyRequests = apiRequestMonitor.getCurrentHourlyRequests();
             log.info("Current hourly API request count: {}. Will adjust cache warming accordingly.", currentHourlyRequests);
-            
+
             int hourlyLimit = rateLimit * MINUTES_PER_HOUR;
             int requestBudget = PagingUtils.atLeast(hourlyLimit / API_BUDGET_DIVISOR - currentHourlyRequests, 0);
             int booksToWarm = Math.min(Math.min(bookIdsToWarm.size(), maxBooksPerRun), requestBudget);
-            
-            log.info("Warming {} books based on rate limit {} per minute and current API usage", 
+
+            log.info("Warming {} books based on rate limit {} per minute and current API usage",
                     booksToWarm, rateLimit);
-            
+
             for (int i = 0; i < booksToWarm; i++) {
                 final String bookId = bookIdsToWarm.get(i);
-                
+
                 // Schedule each book to be warmed with a delay
                 ScheduledFuture<?> scheduledFuture = executor.schedule(() -> {
                     // Note: Cache warming functionality has been disabled as the cache service has been removed
@@ -164,7 +165,7 @@ public class BookCacheWarmingScheduler {
                 }, i * delayMillis, TimeUnit.MILLISECONDS);
                 scheduledTasks.add(scheduledFuture);
             }
-            
+
             executor.shutdown();
             long timeoutMillis = maxBooksPerRun * delayMillis + TASK_TIMEOUT_BUFFER_MS;
             for (ScheduledFuture<?> scheduledTask : scheduledTasks) {
@@ -173,7 +174,7 @@ public class BookCacheWarmingScheduler {
             executor.awaitTermination(timeoutMillis, TimeUnit.MILLISECONDS);
 
             log.info("Book cache warming completed. Warmed {} of {} scheduled books", warmedCount.get(), booksToWarm);
-            
+
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Book cache warming interrupted", e);
@@ -199,7 +200,7 @@ public class BookCacheWarmingScheduler {
      * Get a list of book IDs to warm in the cache, based on recently viewed books.
      * This currently prioritizes recently viewed books that have not been warmed recently.
      * (Future consideration: popular/trending books or those specifically marked for warming could be added.)
-     * 
+     *
      * @return List of book IDs to warm
      */
     private List<String> getBookIdsToWarm() {

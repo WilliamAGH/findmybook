@@ -1,6 +1,5 @@
 package net.findmybook.service;
 
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import jakarta.annotation.Nullable;
@@ -15,6 +14,8 @@ import java.util.Locale;
 import java.util.Optional;
 
 import org.springframework.util.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Repository abstraction for persisting and aggregating recent book view activity.
@@ -23,8 +24,8 @@ import org.springframework.util.StringUtils;
  * counters that power the homepage and other analytics surfaces.</p>
  */
 @Service
-@Slf4j
 public class RecentBookViewRepository {
+    private static final Logger log = LoggerFactory.getLogger(RecentBookViewRepository.class);
 
 
     private final JdbcTemplate jdbcTemplate;

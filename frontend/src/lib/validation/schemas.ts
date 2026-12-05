@@ -181,7 +181,7 @@ export const BookCardSchema = z.object({
   tags: z.record(z.string(), z.unknown()).default({}),
 });
 
-export const HomePayloadSchema = z.object({
+export const HomeContentSchema = z.object({
   currentBestsellers: z.array(BookCardSchema),
   recentBooks: z.array(BookCardSchema),
   popularBooks: z.array(BookCardSchema).default([]),
@@ -193,7 +193,7 @@ export const CategoryFacetSchema = z.object({
   bookCount: z.int().nonnegative(),
 });
 
-export const CategoriesFacetsPayloadSchema = z.object({
+export const CategoryFacetsSchema = z.object({
   genres: z.array(CategoryFacetSchema),
   generatedAt: z.string(),
   limit: z.int().positive(),
@@ -250,7 +250,7 @@ export const SitemapAuthorSchema = z.object({
   books: z.array(SitemapBookSchema),
 });
 
-export const SitemapPayloadSchema = z.object({
+export const SitemapSchema = z.object({
   viewType: z.enum(["authors", "books"]),
   pageNumber: z.number(),
   totalPages: z.number(),
@@ -394,11 +394,11 @@ export type BookAiErrorCode = z.infer<typeof BookAiErrorCodeSchema>;
 export type SearchHit = z.infer<typeof SearchHitSchema>;
 export type SearchResponse = z.infer<typeof SearchResponseSchema>;
 export type BookCard = z.infer<typeof BookCardSchema>;
-export type HomePayload = z.infer<typeof HomePayloadSchema>;
+export type HomeContent = z.infer<typeof HomeContentSchema>;
 export type CategoryFacet = z.infer<typeof CategoryFacetSchema>;
-export type CategoriesFacetsPayload = z.infer<typeof CategoriesFacetsPayloadSchema>;
+export type CategoryFacets = z.infer<typeof CategoryFacetsSchema>;
 export type PageMetadata = z.infer<typeof PageMetadataSchema>;
 export type RouteManifest = z.infer<typeof RouteManifestSchema>;
 export type RouteDefinition = z.infer<typeof RouteDefinitionSchema>;
-export type SitemapPayload = z.infer<typeof SitemapPayloadSchema>;
+export type Sitemap = z.infer<typeof SitemapSchema>;
 export type ThemePreference = z.infer<typeof ThemePreferenceSchema>;

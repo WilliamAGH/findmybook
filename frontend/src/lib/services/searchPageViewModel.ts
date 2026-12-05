@@ -4,7 +4,6 @@ import {
   type SearchRouteName,
 } from "$lib/router/router";
 import type { SearchParams } from "$lib/services/books";
-import type { PopularWindow } from "$lib/services/pages";
 import { EXPLORE_DEFAULT_POPULAR_WINDOW, parsePopularWindow } from "$lib/services/explorePopular";
 import {
   COVER_OPTIONS,
@@ -18,6 +17,7 @@ import {
   type CoverOption,
   type ResolutionOption,
   type SortOption,
+  type TimeWindow,
 } from "$lib/services/searchConfig";
 import type { BookCardDisplay } from "$lib/components/BookCard.svelte";
 import type { SearchHit } from "$lib/validation/schemas";
@@ -37,7 +37,7 @@ export interface SearchPageRouteState {
   readonly resolution: ResolutionOption;
   readonly viewMode: "grid" | "list";
   readonly selectedGenres: string[];
-  readonly explorePopularWindow: PopularWindow;
+  readonly explorePopularWindow: TimeWindow;
 }
 
 interface BuildSearchRouteUrlArgs {
@@ -50,7 +50,7 @@ interface BuildSearchRouteUrlArgs {
   readonly resolution: ResolutionOption;
   readonly viewMode: "grid" | "list";
   readonly selectedGenres: string[];
-  readonly explorePopularWindow: PopularWindow;
+  readonly explorePopularWindow: TimeWindow;
 }
 
 interface BuildBookDetailHrefArgs {
@@ -58,7 +58,7 @@ interface BuildBookDetailHrefArgs {
   readonly hitSlug: string | null | undefined;
   readonly query: string;
   readonly routeName: SearchRouteName;
-  readonly explorePopularWindow: PopularWindow;
+  readonly explorePopularWindow: TimeWindow;
   readonly page: number;
   readonly orderBy: SortOption;
   readonly viewMode: "grid" | "list";

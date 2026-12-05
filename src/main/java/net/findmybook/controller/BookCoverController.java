@@ -8,7 +8,6 @@ import net.findmybook.application.cover.BrowserCoverIngestUseCase.BrowserCoverIn
 import net.findmybook.application.cover.BrowserCoverIngestUseCase.CoverImageRejectedException;
 import net.findmybook.exception.CoverTooLargeException;
 import net.findmybook.exception.S3UploadException;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +19,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Public cover API endpoints for read and browser-ingest workflows.
@@ -29,8 +30,8 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @RestController
 @RequestMapping("/api/covers")
-@Slf4j
 public class BookCoverController {
+    private static final Logger log = LoggerFactory.getLogger(BookCoverController.class);
 
     private final BookCoverResolutionService bookCoverResolutionService;
     private final BrowserCoverIngestUseCase browserCoverIngestUseCase;

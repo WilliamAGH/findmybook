@@ -4,9 +4,6 @@ import net.findmybook.dto.BookAggregate;
 import net.findmybook.support.retry.AdvisoryLockAcquisitionException;
 import net.findmybook.util.IdGenerator;
 import net.findmybook.util.IsbnUtils;
-import lombok.Builder;
-import lombok.Value;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -18,6 +15,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeSet;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Single source of truth for all book-aggregate writes.
@@ -30,8 +29,8 @@ import java.util.UUID;
  * overwrites newer records.
  */
 @Service
-@Slf4j
 public class BookUpsertService {
+    private static final Logger log = LoggerFactory.getLogger(BookUpsertService.class);
 
     private static final long FNV_64_OFFSET_BASIS = 0xcbf29ce484222325L;
     private static final long FNV_64_PRIME = 0x100000001b3L;
@@ -61,42 +60,42 @@ public class BookUpsertService {
         if (aggregate == null) {
             throw new IllegalArgumentException("BookAggregate cannot be null");
         }
-        if (aggregate.getTitle() == null || aggregate.getTitle().isBlank()) {
+        if (aggregate.title() == null || aggregate.title().isBlank()) {
             throw new IllegalArgumentException("Book title is required");
         }
 
         log.debug("Upserting book: title='{}', isbn13='{}', source='{}'",
-            aggregate.getTitle(),
-            aggregate.getIsbn13(),
-            aggregate.getIdentifiers() != null ? aggregate.getIdentifiers().getSource() : "UNKNOWN"
+            aggregate.title(),
+            aggregate.isbn13(),
+            aggregate.identifiers() != null ? aggregate.identifiers().source() : "UNKNOWN"
         );
         Optional<UUID> existingBookId = findExistingBookId(aggregate);
         boolean isNew = existingBookId.isEmpty();
         UUID bookId = existingBookId.orElseGet(() -> UUID.fromString(IdGenerator.uuidV7()));
 
         if (isNew) {
-            log.info("Creating new book: id={}, title='{}'", bookId, aggregate.getTitle());
+            log.info("Creating new book: id={}, title='{}'", bookId, aggregate.title());
         } else {
-            log.info("Updating existing book: id={}, title='{}'", bookId, aggregate.getTitle());
+            log.info("Updating existing book: id={}, title='{}'", bookId, aggregate.title());
         }
         String slug = upsertBookRecord(bookId, aggregate, isNew);
-        if (aggregate.getAuthors() != null && !aggregate.getAuthors().isEmpty()) {
-            bookUpsertTransactionService.upsertAuthors(bookId, aggregate.getAuthors());
+        if (aggregate.authors() != null && !aggregate.authors().isEmpty()) {
+            bookUpsertTransactionService.upsertAuthors(bookId, aggregate.authors());
         }
-        if (aggregate.getIdentifiers() != null) {
-            bookUpsertTransactionService.upsertExternalIds(bookId, aggregate.getIdentifiers());
+        if (aggregate.identifiers() != null) {
+            bookUpsertTransactionService.upsertExternalIds(bookId, aggregate.identifiers());
         }
         BookImageLinkPersistenceService.ImageLinkPersistenceResult imageLinkPersistenceResult =
-            bookImageLinkPersistenceService.persistImageLinks(bookId, aggregate.getIdentifiers());
-        if (aggregate.getCategories() != null && !aggregate.getCategories().isEmpty()) {
-            bookUpsertTransactionService.upsertCategories(bookId, aggregate.getCategories());
+            bookImageLinkPersistenceService.persistImageLinks(bookId, aggregate.identifiers());
+        if (aggregate.categories() != null && !aggregate.categories().isEmpty()) {
+            bookUpsertTransactionService.upsertCategories(bookId, aggregate.categories());
         }
-        if (aggregate.getDimensions() != null) {
-            bookUpsertTransactionService.upsertDimensions(bookId, aggregate.getDimensions());
+        if (aggregate.dimensions() != null) {
+            bookUpsertTransactionService.upsertDimensions(bookId, aggregate.dimensions());
         }
 
         Map<String, String> normalizedImageLinks = imageLinkPersistenceResult.normalizedImageLinks();
-        String source = aggregate.getIdentifiers() != null ? aggregate.getIdentifiers().getSource() : null;
+        String source = aggregate.identifiers() != null ? aggregate.identifiers().source() : null;
         String context = source != null ? source : "POSTGRES_UPSERT";
         String canonicalImageUrl = imageLinkPersistenceResult.canonicalImageUrl();
 
@@ -106,7 +105,7 @@ public class BookUpsertService {
         bookOutboxEventService.emitBookUpsert(new BookOutboxEventService.BookUpsertRequest(
             bookId,
             slug,
-            aggregate.getTitle(),
+            aggregate.title(),
             isNew,
             context,
             canonicalImageUrl,
@@ -140,15 +139,15 @@ public class BookUpsertService {
     }
 
     private String upsertBookRecord(UUID bookId, BookAggregate aggregate, boolean isNew) {
-        String slug = bookUpsertTransactionService.resolvePersistedSlug(aggregate.getTitle(), bookId, isNew);
+        String slug = bookUpsertTransactionService.resolvePersistedSlug(aggregate.title(), bookId, isNew);
         bookUpsertTransactionService.upsertBookRecord(bookId, aggregate, slug);
         return slug;
     }
 
     private Optional<UUID> lookupByIdentifiers(BookAggregate aggregate) {
-        if (aggregate.getIdentifiers() != null) {
-            String source = aggregate.getIdentifiers().getSource();
-            String externalId = aggregate.getIdentifiers().getExternalId();
+        if (aggregate.identifiers() != null) {
+            String source = aggregate.identifiers().source();
+            String externalId = aggregate.identifiers().externalId();
 
             if (source != null && externalId != null) {
                 Optional<UUID> existing = findBookByExternalId(source, externalId);
@@ -159,7 +158,7 @@ public class BookUpsertService {
             }
         }
 
-        String sanitizedIsbn13 = IsbnUtils.sanitize(aggregate.getIsbn13());
+        String sanitizedIsbn13 = IsbnUtils.sanitize(aggregate.isbn13());
         if (sanitizedIsbn13 != null) {
             Optional<UUID> existing = findBookByIsbn13(sanitizedIsbn13);
             if (existing.isPresent()) {
@@ -168,7 +167,7 @@ public class BookUpsertService {
             }
         }
 
-        String sanitizedIsbn10 = IsbnUtils.sanitize(aggregate.getIsbn10());
+        String sanitizedIsbn10 = IsbnUtils.sanitize(aggregate.isbn10());
         if (sanitizedIsbn10 != null) {
             Optional<UUID> existing = findBookByIsbn10(sanitizedIsbn10);
             if (existing.isPresent()) {
@@ -274,9 +273,9 @@ public class BookUpsertService {
 
     private List<Long> computeBookLockKeys(BookAggregate aggregate) {
         TreeSet<Long> orderedLockKeys = new TreeSet<>();
-        if (aggregate.getIdentifiers() != null) {
-            String source = aggregate.getIdentifiers().getSource();
-            String externalId = aggregate.getIdentifiers().getExternalId();
+        if (aggregate.identifiers() != null) {
+            String source = aggregate.identifiers().source();
+            String externalId = aggregate.identifiers().externalId();
             if (source != null && externalId != null && !externalId.isBlank()) {
                 orderedLockKeys.add(fnv1a64("EXTERNAL:" + source + ":" + externalId.trim()));
             }
@@ -291,11 +290,11 @@ public class BookUpsertService {
     }
 
     private String isbn13IdentityForLookup(BookAggregate aggregate) {
-        String isbn13Identity = IsbnUtils.isbn13Identity(aggregate.getIsbn13());
+        String isbn13Identity = IsbnUtils.isbn13Identity(aggregate.isbn13());
         if (isbn13Identity != null) {
             return isbn13Identity;
         }
-        return IsbnUtils.isbn13Identity(aggregate.getIsbn10());
+        return IsbnUtils.isbn13Identity(aggregate.isbn10());
     }
 
     private static long fnv1a64(String input) {
@@ -324,11 +323,44 @@ public class BookUpsertService {
         return digits.substring(0, 11);
     }
 
-    @Value
-    @Builder
-    public static class UpsertResult {
-        UUID bookId;
-        String slug;
-        boolean isNew;
+    public record UpsertResult(
+        UUID bookId,
+        String slug,
+        boolean isNew
+    ) {
+
+        /** Starts a builder with every component unset. */
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        /** Fluent builder that assembles one {@link UpsertResult}. */
+        public static final class Builder {
+            private UUID bookId;
+            private String slug;
+            private boolean isNew;
+
+            private Builder() {
+            }
+
+            public Builder bookId(UUID bookId) {
+                this.bookId = bookId;
+                return this;
+            }
+
+            public Builder slug(String slug) {
+                this.slug = slug;
+                return this;
+            }
+
+            public Builder isNew(boolean isNew) {
+                this.isNew = isNew;
+                return this;
+            }
+
+            public UpsertResult build() {
+                return new UpsertResult(bookId, slug, isNew);
+            }
+        }
     }
 }

@@ -3,7 +3,6 @@ package net.findmybook.service;
 import java.sql.Date;
 import java.util.List;
 import java.util.UUID;
-import lombok.extern.slf4j.Slf4j;
 import net.findmybook.dto.BookAggregate;
 import net.findmybook.util.CategoryNormalizer;
 import net.findmybook.util.DimensionParser;
@@ -15,13 +14,15 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Performs transactional table upserts for book-related records.
  */
 @Service
-@Slf4j
 public class BookUpsertTransactionService {
+    private static final Logger log = LoggerFactory.getLogger(BookUpsertTransactionService.class);
 
     private final JdbcTemplate jdbcTemplate;
     private final BookCollectionPersistenceService collectionPersistenceService;
@@ -38,7 +39,7 @@ public class BookUpsertTransactionService {
             return;
         }
 
-        String sanitizedIsbn13 = IsbnUtils.sanitize(aggregate.getIsbn13());
+        String sanitizedIsbn13 = IsbnUtils.sanitize(aggregate.isbn13());
         if (sanitizedIsbn13 != null) {
             try {
                 jdbcTemplate.query(
@@ -52,9 +53,9 @@ public class BookUpsertTransactionService {
             }
         }
 
-        if (aggregate.getIdentifiers() != null
-            && aggregate.getIdentifiers().getGoogleCanonicalId() != null
-            && !aggregate.getIdentifiers().getGoogleCanonicalId().isBlank()) {
+        if (aggregate.identifiers() != null
+            && aggregate.identifiers().googleCanonicalId() != null
+            && !aggregate.identifiers().googleCanonicalId().isBlank()) {
             try {
                 jdbcTemplate.query(
                     "SELECT cluster_single_book_by_google_id(?)",
@@ -103,17 +104,17 @@ public class BookUpsertTransactionService {
 
     /** Upserts the canonical books record. */
     public void upsertBookRecord(UUID bookId, BookAggregate aggregate, String slug) {
-        Date sqlDate = aggregate.getPublishedDate() != null
-            ? Date.valueOf(aggregate.getPublishedDate())
+        Date sqlDate = aggregate.publishedDate() != null
+            ? Date.valueOf(aggregate.publishedDate())
             : null;
 
-        String canonicalTitle = TextUtils.normalizeBookTitle(aggregate.getTitle());
+        String canonicalTitle = TextUtils.normalizeBookTitle(aggregate.title());
         if (canonicalTitle == null || canonicalTitle.isBlank()) {
             throw new IllegalArgumentException("Book title is blank after normalization for bookId=" + bookId);
         }
 
-        String isbn10 = nullIfBlank(IsbnUtils.sanitize(aggregate.getIsbn10()));
-        String isbn13 = nullIfBlank(IsbnUtils.sanitize(aggregate.getIsbn13()));
+        String isbn10 = nullIfBlank(IsbnUtils.sanitize(aggregate.isbn10()));
+        String isbn13 = nullIfBlank(IsbnUtils.sanitize(aggregate.isbn13()));
 
         jdbcTemplate.update(
             """
@@ -138,14 +139,14 @@ public class BookUpsertTransactionService {
             """,
             bookId,
             canonicalTitle,
-            aggregate.getSubtitle(),
-            aggregate.getDescription(),
+            aggregate.subtitle(),
+            aggregate.description(),
             isbn10,
             isbn13,
             sqlDate,
-            aggregate.getLanguage(),
-            aggregate.getPublisher(),
-            aggregate.getPageCount(),
+            aggregate.language(),
+            aggregate.publisher(),
+            aggregate.pageCount(),
             slug
         );
     }
@@ -161,16 +162,16 @@ public class BookUpsertTransactionService {
 
     /** Upserts provider identifiers and related metadata into book_external_ids. */
     public void upsertExternalIds(UUID bookId, BookAggregate.ExternalIdentifiers identifiers) {
-        String source = identifiers.getSource();
-        String externalId = identifiers.getExternalId();
+        String source = identifiers.source();
+        String externalId = identifiers.externalId();
 
         if (source == null || externalId == null) {
             log.warn("Cannot upsert external ID without source and externalId");
             return;
         }
 
-        String providerIsbn10 = nullIfBlank(IsbnUtils.sanitize(identifiers.getProviderIsbn10()));
-        String providerIsbn13 = nullIfBlank(IsbnUtils.sanitize(identifiers.getProviderIsbn13()));
+        String providerIsbn10 = nullIfBlank(IsbnUtils.sanitize(identifiers.providerIsbn10()));
+        String providerIsbn13 = nullIfBlank(IsbnUtils.sanitize(identifiers.providerIsbn13()));
 
         int updatedRows = jdbcTemplate.update(
             """
@@ -231,36 +232,36 @@ public class BookUpsertTransactionService {
             externalId,
             providerIsbn10,
             providerIsbn13,
-            normalizeToHttps(identifiers.getInfoLink()),
-            normalizeToHttps(identifiers.getPreviewLink()),
-            normalizeToHttps(identifiers.getWebReaderLink()),
-            normalizeToHttps(identifiers.getPurchaseLink()),
-            normalizeToHttps(identifiers.getCanonicalVolumeLink()),
-            identifiers.getAverageRating(),
-            identifiers.getRatingsCount(),
-            identifiers.getReviewCount(),
-            identifiers.getIsEbook(),
-            identifiers.getPdfAvailable(),
-            identifiers.getEpubAvailable(),
-            identifiers.getEmbeddable(),
-            identifiers.getPublicDomain(),
-            identifiers.getViewability(),
-            identifiers.getTextReadable(),
-            identifiers.getImageReadable(),
-            identifiers.getPrintType(),
-            identifiers.getMaturityRating(),
-            identifiers.getContentVersion(),
-            identifiers.getTextToSpeechPermission(),
-            identifiers.getSaleability(),
-            identifiers.getCountryCode(),
-            identifiers.getIsEbookForSale(),
-            identifiers.getListPrice(),
-            identifiers.getRetailPrice(),
-            identifiers.getCurrencyCode(),
-            identifiers.getOclcWorkId(),
-            identifiers.getOpenlibraryWorkId(),
-            identifiers.getGoodreadsWorkId(),
-            identifiers.getGoogleCanonicalId()
+            normalizeToHttps(identifiers.infoLink()),
+            normalizeToHttps(identifiers.previewLink()),
+            normalizeToHttps(identifiers.webReaderLink()),
+            normalizeToHttps(identifiers.purchaseLink()),
+            normalizeToHttps(identifiers.canonicalVolumeLink()),
+            identifiers.averageRating(),
+            identifiers.ratingsCount(),
+            identifiers.reviewCount(),
+            identifiers.isEbook(),
+            identifiers.pdfAvailable(),
+            identifiers.epubAvailable(),
+            identifiers.embeddable(),
+            identifiers.publicDomain(),
+            identifiers.viewability(),
+            identifiers.textReadable(),
+            identifiers.imageReadable(),
+            identifiers.printType(),
+            identifiers.maturityRating(),
+            identifiers.contentVersion(),
+            identifiers.textToSpeechPermission(),
+            identifiers.saleability(),
+            identifiers.countryCode(),
+            identifiers.isEbookForSale(),
+            identifiers.listPrice(),
+            identifiers.retailPrice(),
+            identifiers.currencyCode(),
+            identifiers.oclcWorkId(),
+            identifiers.openlibraryWorkId(),
+            identifiers.goodreadsWorkId(),
+            identifiers.googleCanonicalId()
         );
         if (updatedRows != 1) {
             throw new IllegalStateException(
@@ -272,9 +273,9 @@ public class BookUpsertTransactionService {
     /** Upserts physical dimensions, or removes stale rows when dimensions are absent. */
     public void upsertDimensions(UUID bookId, BookAggregate.Dimensions dimensions) {
         DimensionParser.ParsedDimensions parsed = DimensionParser.parseAll(
-            dimensions.getHeight(),
-            dimensions.getWidth(),
-            dimensions.getThickness()
+            dimensions.height(),
+            dimensions.width(),
+            dimensions.thickness()
         );
 
         if (!parsed.hasAnyDimension()) {

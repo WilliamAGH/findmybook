@@ -1,19 +1,20 @@
 package net.findmybook.util;
 
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import reactor.core.publisher.Mono;
 
 import java.util.Map;
 import java.util.function.Function;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Utility class for common reactive controller patterns.
  * Reduces boilerplate in controller classes handling Mono responses.
  */
-@Slf4j
 public final class ReactiveControllerUtils {
+    private static final Logger log = LoggerFactory.getLogger(ReactiveControllerUtils.class);
 
     private ReactiveControllerUtils() {
         throw new AssertionError("Utility class should not be instantiated");

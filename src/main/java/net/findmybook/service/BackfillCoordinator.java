@@ -12,11 +12,12 @@ import io.github.resilience4j.ratelimiter.RateLimiterRegistry;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
-import lombok.extern.slf4j.Slf4j;
 import net.findmybook.support.retry.AdvisoryLockRetrySupport;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Coordinates asynchronous backfill operations for book data from external APIs.
@@ -37,28 +38,29 @@ import reactor.core.publisher.Mono;
  * - Proper use of Java concurrency primitives
  */
 @Service
-@Slf4j
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
-    name = "app.features.async-backfill.enabled", 
-    havingValue = "true", 
+    name = "app.features.async-backfill.enabled",
+    havingValue = "true",
     matchIfMissing = true
 )
 public class BackfillCoordinator {
-    
+    private static final Logger log = LoggerFactory.getLogger(BackfillCoordinator.class);
+
+
     private final BackfillQueueService queueService;
     private final GoogleApiFetcher googleApiFetcher;
     private final GoogleBooksMapper googleBooksMapper;
     private final BookUpsertService bookUpsertService;
     private final RateLimiter rateLimiter;
     private final Bulkhead bulkhead;
-    
+
     private static final int MAX_RETRIES = 3;
     private static final int DEFAULT_BACKFILL_PRIORITY = 5;
     private static final String SOURCE_GOOGLE_BOOKS = "GOOGLE_BOOKS";
-    
+
     private Thread workerThread;
     private volatile boolean running = false;
-    
+
     /**
      * @implNote Six parameters are architecturally necessary: four core dependencies (queue,
      *     API fetcher, mapper, upsert service) plus two {@link ObjectProvider} wrappers for
@@ -82,7 +84,7 @@ public class BackfillCoordinator {
         BulkheadRegistry bhRegistry = bulkheadRegistryProvider.getIfAvailable();
         this.bulkhead = bhRegistry != null ? bhRegistry.bulkhead("googleBooksServiceBulkhead") : null;
     }
-    
+
     @PostConstruct
     void startWorker() {
         running = true;
@@ -91,7 +93,7 @@ public class BackfillCoordinator {
         workerThread.start();
         log.info("BackfillCoordinator worker thread started");
     }
-    
+
     @PreDestroy
     void stopWorker() {
         running = false;
@@ -100,14 +102,14 @@ public class BackfillCoordinator {
         }
         log.info("BackfillCoordinator worker thread stopped");
     }
-    
+
     /**
      * Enqueue a backfill task with default priority (5).
      */
     public void enqueue(String source, String sourceId) {
         enqueue(source, sourceId, DEFAULT_BACKFILL_PRIORITY);
     }
-    
+
     /**
      * Enqueue a backfill task with specific priority.
      * <p>
@@ -119,7 +121,7 @@ public class BackfillCoordinator {
     public void enqueue(String source, String sourceId, int priority) {
         queueService.enqueue(source, sourceId, priority);
     }
-    
+
     /**
      * Worker thread - processes queue forever.
      * <p>
@@ -128,7 +130,7 @@ public class BackfillCoordinator {
      */
     private void processQueue() {
         log.info("Backfill worker thread starting");
-        
+
         while (running && !Thread.interrupted()) {
             try {
                 // BLOCKS until task available (no polling!)
@@ -144,10 +146,10 @@ public class BackfillCoordinator {
                 throw new IllegalStateException("Backfill worker loop terminated due to unrecoverable error", e);
             }
         }
-        
+
         log.info("Backfill worker thread stopped");
     }
-    
+
     /**
      * Process a single backfill task.
      * <p>
@@ -173,30 +175,30 @@ public class BackfillCoordinator {
         try {
             log.info("Processing: {} {} (attempt {}/{})",
                 task.source(), task.sourceId(), task.attempts() + 1, MAX_RETRIES);
-            
+
             Optional<JsonNode> json = fetchExternalData(task.source(), task.sourceId());
             if (json.isEmpty()) {
                 handleFailure(task, "API returned empty response");
                 return;
             }
-            
+
             Optional<BookAggregate> aggregate = mapToAggregate(task.source(), json.get());
             if (aggregate.isEmpty()) {
                 handleFailure(task, "Mapper produced no aggregate");
                 return;
             }
-            
+
             BookUpsertService.UpsertResult result = AdvisoryLockRetrySupport.execute(
                 AdvisoryLockRetrySupport.RetryConfig.forBookUpsert(log),
                 "backfill upsert " + task.source() + "/" + task.sourceId(),
                 () -> bookUpsertService.upsert(aggregate.get())
             );
-            
+
             log.info("Backfill success: {} {} → book_id={}, slug={}",
-                task.source(), task.sourceId(), result.getBookId(), result.getSlug());
-            
+                task.source(), task.sourceId(), result.bookId(), result.slug());
+
             queueService.markCompleted(task);
-            
+
         } catch (RuntimeException e) {
             log.error("Backfill error: {} {}", task.source(), task.sourceId(), e);
             handleFailure(task, e.getMessage());
@@ -217,7 +219,7 @@ public class BackfillCoordinator {
             log.error("Task exhausted retries: {} {} - {}", task.source(), task.sourceId(), errorMessage);
         }
     }
-    
+
     /**
      * Fetch data from external API based on the source type.
      */
@@ -227,7 +229,7 @@ public class BackfillCoordinator {
             default -> throw new IllegalStateException("Unsupported backfill source: " + source);
         };
     }
-    
+
     /**
      * Fetch from Google Books API.
      * Uses reactive WebClient — block() converts to synchronous.
@@ -236,17 +238,17 @@ public class BackfillCoordinator {
         try {
             Mono<JsonNode> result = googleApiFetcher.fetchVolumeByIdAuthenticated(volumeId);
             JsonNode json = result.block();
-            
+
             if (json == null) {
                 log.debug("Google Books API returned empty for volume {}", volumeId);
             }
-            
+
             return Optional.ofNullable(json);
         } catch (RuntimeException e) {
             throw new IllegalStateException("Error fetching Google Books volume " + volumeId, e);
         }
     }
-    
+
     /**
      * Fallback when rate limiter/bulkhead rejects.
      * Increments attempt counter to prevent infinite retry loops.
@@ -273,7 +275,7 @@ public class BackfillCoordinator {
             default -> throw new IllegalStateException("No mapper configured for source: " + source);
         });
     }
-    
+
     /**
      * Get queue statistics (for monitoring).
      */
@@ -283,7 +285,7 @@ public class BackfillCoordinator {
             queueService.getDedupeSize()
         );
     }
-    
+
     /**
      * Queue statistics for monitoring.
      */

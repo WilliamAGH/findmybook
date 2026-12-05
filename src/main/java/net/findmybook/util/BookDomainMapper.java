@@ -168,37 +168,37 @@ public final class BookDomainMapper {
             return null;
         }
 
-        BookAggregate.ExternalIdentifiers identifiers = aggregate.getIdentifiers();
+        BookAggregate.ExternalIdentifiers identifiers = aggregate.identifiers();
         SelectedImages images = resolvePreferredImages(identifiers);
 
         Book book = base(
-            identifiers != null ? identifiers.getExternalId() : null,
+            identifiers != null ? identifiers.externalId() : null,
             // A slug base becomes canonical only after persistence allocates it.
             null,
-            aggregate.getTitle(),
-            aggregate.getAuthors()
+            aggregate.title(),
+            aggregate.authors()
         );
 
-        book.setDescription(aggregate.getDescription());
-        book.setPublisher(aggregate.getPublisher());
-        book.setPublishedDate(toDate(aggregate.getPublishedDate()));
-        book.setLanguage(aggregate.getLanguage());
-        book.setPageCount(aggregate.getPageCount());
-        book.setCategories(aggregate.getCategories());
-        book.setIsbn10(aggregate.getIsbn10());
-        book.setIsbn13(aggregate.getIsbn13());
+        book.setDescription(aggregate.description());
+        book.setPublisher(aggregate.publisher());
+        book.setPublishedDate(toDate(aggregate.publishedDate()));
+        book.setLanguage(aggregate.language());
+        book.setPageCount(aggregate.pageCount());
+        book.setCategories(aggregate.categories());
+        book.setIsbn10(aggregate.isbn10());
+        book.setIsbn13(aggregate.isbn13());
 
         if (identifiers != null) {
-            book.setAverageRating(identifiers.getAverageRating());
-            book.setRatingsCount(identifiers.getRatingsCount());
-            book.setPreviewLink(identifiers.getPreviewLink());
-            book.setInfoLink(identifiers.getInfoLink());
-            book.setPurchaseLink(identifiers.getPurchaseLink());
-            book.setWebReaderLink(identifiers.getWebReaderLink());
-            book.setListPrice(identifiers.getListPrice());
-            book.setCurrencyCode(identifiers.getCurrencyCode());
-            book.setPdfAvailable(identifiers.getPdfAvailable());
-            book.setEpubAvailable(identifiers.getEpubAvailable());
+            book.setAverageRating(identifiers.averageRating());
+            book.setRatingsCount(identifiers.ratingsCount());
+            book.setPreviewLink(identifiers.previewLink());
+            book.setInfoLink(identifiers.infoLink());
+            book.setPurchaseLink(identifiers.purchaseLink());
+            book.setWebReaderLink(identifiers.webReaderLink());
+            book.setListPrice(identifiers.listPrice());
+            book.setCurrencyCode(identifiers.currencyCode());
+            book.setPdfAvailable(identifiers.pdfAvailable());
+            book.setEpubAvailable(identifiers.epubAvailable());
         }
 
         CoverUrlResolver.ResolvedCover resolved = CoverUrlResolver.resolve(images.preferred(), images.fallback());
@@ -208,10 +208,10 @@ public final class BookDomainMapper {
         // aspect ratios (e.g., 10:1 landscape thumbnails masquerading as covers).
         applyCoverMetadata(book, new CoverMetadataContext(resolved.width(), resolved.height(), resolved.highResolution()), true);
 
-        book.setEditionNumber(aggregate.getEditionNumber());
+        book.setEditionNumber(aggregate.editionNumber());
         // Task #6: editionGroupKey removed - replaced by work_clusters system
         book.setInPostgres(false);
-        String source = identifiers != null ? identifiers.getSource() : null;
+        String source = identifiers != null ? identifiers.source() : null;
         if (StringUtils.hasText(source)) {
             book.setRetrievedFrom(source);
             book.setDataSource(source);
@@ -353,11 +353,11 @@ public final class BookDomainMapper {
     }
 
     private static SelectedImages resolvePreferredImages(BookAggregate.ExternalIdentifiers identifiers) {
-        if (identifiers == null || identifiers.getImageLinks() == null || identifiers.getImageLinks().isEmpty()) {
+        if (identifiers == null || identifiers.imageLinks() == null || identifiers.imageLinks().isEmpty()) {
             return new SelectedImages(null, null);
         }
 
-        Map<String, String> links = identifiers.getImageLinks();
+        Map<String, String> links = identifiers.imageLinks();
         List<String> priorityOrder = IMAGE_LINK_PRIORITY_ORDER;
 
         String primary = null;

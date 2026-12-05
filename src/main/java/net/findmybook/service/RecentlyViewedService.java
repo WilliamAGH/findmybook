@@ -23,7 +23,6 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
-import lombok.extern.slf4j.Slf4j;
 
 import java.time.Instant;
 import java.util.List;
@@ -31,6 +30,8 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Service for tracking and managing recently viewed books
@@ -43,8 +44,8 @@ import java.util.stream.Collectors;
  * - Sorts fallback books by publication date for relevance
  */
 @Service
-@Slf4j
 public class RecentlyViewedService {
+    private static final Logger log = LoggerFactory.getLogger(RecentlyViewedService.class);
 
     private final JdbcTemplate jdbcTemplate;
     private final RecentBookViewRepository recentBookViewRepository;

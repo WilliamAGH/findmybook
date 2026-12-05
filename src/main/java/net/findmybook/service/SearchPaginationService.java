@@ -16,7 +16,6 @@ import net.findmybook.util.PagingUtils;
 import net.findmybook.util.SearchExternalProviderUtils;
 import net.findmybook.util.SearchQueryUtils;
 import net.findmybook.util.cover.CoverQuality;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
@@ -34,14 +33,16 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Coordinates paginated search using repository-backed DTO projections.
  * Executes postgres-first search with deterministic ordering and deduplication.
  */
 @Service
-@Slf4j
 public class SearchPaginationService {
+    private static final Logger log = LoggerFactory.getLogger(SearchPaginationService.class);
 
     static final int SEARCH_SNAPSHOT_WINDOW_CAP = ApplicationConstants.Paging.MAX_TIERED_LIMIT;
     static final int GOOGLE_SNAPSHOT_SUPPLEMENT_CAP =

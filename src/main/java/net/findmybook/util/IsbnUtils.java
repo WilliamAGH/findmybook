@@ -13,6 +13,8 @@ public final class IsbnUtils {
 
     private static final Pattern NON_ISBN_CHARACTERS = Pattern.compile("[^0-9Xx]");
     private static final String ISBN_13_BOOK_PREFIX = "978";
+    private static final int ISBN_10_CHECK_MODULUS = 11;
+    private static final int DECIMAL_RADIX = 10;
 
     private IsbnUtils() {
     }
@@ -125,11 +127,11 @@ public final class IsbnUtils {
             int digit = Character.digit(firstNineDigits.charAt(index), 10);
             sum += digit * (10 - index);
         }
-        int remainder = 11 - (sum % 11);
-        if (remainder == 10) {
+        int remainder = ISBN_10_CHECK_MODULUS - (sum % ISBN_10_CHECK_MODULUS);
+        if (remainder == DECIMAL_RADIX) {
             return 'X';
         }
-        if (remainder == 11) {
+        if (remainder == ISBN_10_CHECK_MODULUS) {
             return '0';
         }
         return (char) ('0' + remainder);

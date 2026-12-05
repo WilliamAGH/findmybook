@@ -1,6 +1,5 @@
 package net.findmybook.service;
 
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -9,6 +8,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Single source of truth for mapping external provider IDs to internal book UUIDs.
@@ -26,15 +27,16 @@ import java.util.UUID;
  * Optional caching can be added later using Caffeine if lookup volume becomes high.
  */
 @Service
-@Slf4j
 public class ExternalBookIdResolver {
-    
+    private static final Logger log = LoggerFactory.getLogger(ExternalBookIdResolver.class);
+
+
     private final JdbcTemplate jdbcTemplate;
-    
+
     public ExternalBookIdResolver(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
     }
-    
+
     /**
      * Resolves an external (source, sourceId) pair to our internal book UUID.
      * <p>
@@ -54,9 +56,9 @@ public class ExternalBookIdResolver {
             log.debug("Invalid resolve parameters: source={}, sourceId={}", source, sourceId);
             return Optional.empty();
         }
-        
+
         String sql = "SELECT book_id FROM book_external_ids WHERE source = ? AND external_id = ?";
-        
+
         try {
             return jdbcTemplate.query(sql, rs -> {
                 if (rs.next()) {
@@ -74,7 +76,7 @@ public class ExternalBookIdResolver {
             );
         }
     }
-    
+
     /**
      * Reverse lookup: finds all external IDs for a given book.
      * <p>
@@ -102,9 +104,9 @@ public class ExternalBookIdResolver {
             log.debug("Null bookId provided to reverse()");
             return Map.of();
         }
-        
+
         String sql = "SELECT source, external_id FROM book_external_ids WHERE book_id = ?";
-        
+
         try {
             return jdbcTemplate.query(sql, rs -> {
                 Map<String, String> result = new HashMap<>();
@@ -120,7 +122,7 @@ public class ExternalBookIdResolver {
             throw new IllegalStateException("Error performing reverse external ID lookup for bookId=" + bookId, e);
         }
     }
-    
+
     /**
      * Check if a specific external ID exists (without fetching book UUID).
      * <p>
@@ -134,9 +136,9 @@ public class ExternalBookIdResolver {
         if (source == null || source.isBlank() || sourceId == null || sourceId.isBlank()) {
             return false;
         }
-        
+
         String sql = "SELECT COUNT(*) FROM book_external_ids WHERE source = ? AND external_id = ?";
-        
+
         try {
             Integer count = jdbcTemplate.queryForObject(sql, Integer.class, source, sourceId);
             return count != null && count > 0;
@@ -147,7 +149,7 @@ public class ExternalBookIdResolver {
             );
         }
     }
-    
+
     /**
      * Count how many external IDs exist for a given book.
      * <p>
@@ -160,9 +162,9 @@ public class ExternalBookIdResolver {
         if (bookId == null) {
             return 0;
         }
-        
+
         String sql = "SELECT COUNT(*) FROM book_external_ids WHERE book_id = ?";
-        
+
         try {
             Integer count = jdbcTemplate.queryForObject(sql, Integer.class, bookId);
             return count != null ? count : 0;

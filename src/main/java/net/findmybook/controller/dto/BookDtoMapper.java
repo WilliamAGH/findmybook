@@ -15,6 +15,7 @@ import net.findmybook.dto.EditionSummary;
 import net.findmybook.model.Book;
 import net.findmybook.model.image.CoverImages;
 import net.findmybook.model.image.CoverImageSource;
+import net.findmybook.support.qualifier.QualifierAttributes;
 import net.findmybook.util.ApplicationConstants;
 import net.findmybook.util.cover.CoverUrlValidator;
 import net.findmybook.util.cover.CoverUrlResolver;
@@ -29,9 +30,7 @@ import java.io.Serializable;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.Date;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -488,7 +487,7 @@ public final class BookDtoMapper {
             return List.of();
         }
         return tags.entrySet().stream()
-            .map(entry -> new TagDto(entry.getKey(), toAttributeMap(entry.getValue())))
+            .map(entry -> new TagDto(entry.getKey(), QualifierAttributes.from(entry.getValue())))
             .toList();
     }
 
@@ -693,28 +692,6 @@ public final class BookDtoMapper {
                         assignment.getSource()
                 ))
                 .toList();
-    }
-
-    private static Map<String, Serializable> toAttributeMap(Serializable value) {
-        if (value == null) {
-            return Map.of();
-        }
-        Book.requireSupportedQualifierValue(value);
-        if (value instanceof Map<?, ?> mapValue) {
-            Map<String, Serializable> attributes = new LinkedHashMap<>();
-            mapValue.forEach((attributeKey, attributeValue) -> {
-                if (attributeKey == null) {
-                    return;
-                }
-                if (attributeValue != null && !(attributeValue instanceof Serializable)) {
-                    throw new IllegalStateException(
-                        "Unsupported tag attribute value type: " + attributeValue.getClass().getName());
-                }
-                attributes.put(attributeKey.toString(), (Serializable) attributeValue);
-            });
-            return Collections.unmodifiableMap(attributes);
-        }
-        return Map.of("value", value);
     }
 
     private static List<EditionDto> mapEditions(Book book) {

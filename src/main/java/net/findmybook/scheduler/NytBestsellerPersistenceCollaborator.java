@@ -262,7 +262,7 @@ public class NytBestsellerPersistenceCollaborator {
             return null;
         }
         try {
-            return bookUpsertService.upsert(aggregate).getBookId().toString();
+            return bookUpsertService.upsert(aggregate).bookId().toString();
         } catch (RuntimeException exception) {
             throw new IllegalStateException(
                 "Failed to create canonical book from NYT data (isbn13=" + isbn13 + ", isbn10=" + isbn10 + ")",

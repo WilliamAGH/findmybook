@@ -16,7 +16,7 @@ import {
   buildCover,
 } from "$lib/validation/schemas";
 
-type RealtimeCoverPayload = NonNullable<
+type RealtimeCover = NonNullable<
   z.infer<typeof RealtimeSearchHitCandidateSchema>["cover"]
 >;
 
@@ -174,7 +174,7 @@ function sortSearchHits(hits: SearchHit[], orderBy: Exclude<SortOption, "relevan
 }
 
 /** Converts a Zod-validated realtime cover payload into a fully-typed Cover with computed displayUrl. */
-function buildNormalizedCover(raw: RealtimeCoverPayload): SearchHit["cover"] {
+function buildNormalizedCover(raw: RealtimeCover): SearchHit["cover"] {
   return buildCover({
     s3ImagePath: raw.s3ImagePath,
     externalImageUrl: raw.externalImageUrl,

@@ -291,9 +291,9 @@ public class BookDataOrchestrator {
             .build();
 
         BookUpsertService.UpsertResult upsertResult = bookUpsertService.upsert(aggregate);
-        if (!bookId.equals(upsertResult.getBookId())) {
+        if (!bookId.equals(upsertResult.bookId())) {
             logger.warn("Description enrichment upsert resolved to a different book (requested={}, resolved={})",
-                bookId, upsertResult.getBookId());
+                bookId, upsertResult.bookId());
             return currentDescription;
         }
         return bookSearchService.fetchBookDetail(bookId)

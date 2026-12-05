@@ -453,7 +453,7 @@ class NewYorkTimesBestsellerSchedulerTest {
         assertThat(summary.hasValidatedIngestion()).isTrue();
         org.mockito.ArgumentCaptor<BookAggregate> aggregateCaptor = org.mockito.ArgumentCaptor.forClass(BookAggregate.class);
         verify(bookUpsertService, times(1)).upsert(aggregateCaptor.capture());
-        assertThat(aggregateCaptor.getValue().getIdentifiers().getExternalId()).isEqualTo("nyt://book/uri-only");
+        assertThat(aggregateCaptor.getValue().identifiers().externalId()).isEqualTo("nyt://book/uri-only");
         verify(bookLookupService, times(1)).resolveCanonicalBookId(null, null);
         verify(bookLookupService, times(1)).resolveCanonicalBookId(null, "0140177396");
         verify(collectionPersistenceService, times(2)).upsertBestsellerMembership(
@@ -731,15 +731,15 @@ class NewYorkTimesBestsellerSchedulerTest {
         verify(bookUpsertService, times(1)).upsert(aggregateCaptor.capture());
         BookAggregate capturedAggregate = aggregateCaptor.getValue();
 
-        assertThat(capturedAggregate.getDescription()).isEqualTo("Fresh NYT description");
-        assertThat(capturedAggregate.getCategories()).containsExactly("NYT Hardcover Fiction");
-        assertThat(capturedAggregate.getIdentifiers().getSource()).isEqualTo("NEW_YORK_TIMES");
-        assertThat(capturedAggregate.getIdentifiers().getPurchaseLink()).isEqualTo("https://amazon.example/new");
-        assertThat(capturedAggregate.getIdentifiers().getInfoLink()).isEqualTo("https://nytimes.example/review/new");
-        assertThat(capturedAggregate.getIdentifiers().getPreviewLink()).isEqualTo("https://nytimes.example/chapter/new");
-        assertThat(capturedAggregate.getIdentifiers().getWebReaderLink()).isEqualTo("https://nytimes.example/article/new");
-        assertThat(capturedAggregate.getIdentifiers().getCanonicalVolumeLink()).isEqualTo("nyt://book/new");
-        assertThat(capturedAggregate.getIdentifiers().getImageLinks())
+        assertThat(capturedAggregate.description()).isEqualTo("Fresh NYT description");
+        assertThat(capturedAggregate.categories()).containsExactly("NYT Hardcover Fiction");
+        assertThat(capturedAggregate.identifiers().source()).isEqualTo("NEW_YORK_TIMES");
+        assertThat(capturedAggregate.identifiers().purchaseLink()).isEqualTo("https://amazon.example/new");
+        assertThat(capturedAggregate.identifiers().infoLink()).isEqualTo("https://nytimes.example/review/new");
+        assertThat(capturedAggregate.identifiers().previewLink()).isEqualTo("https://nytimes.example/chapter/new");
+        assertThat(capturedAggregate.identifiers().webReaderLink()).isEqualTo("https://nytimes.example/article/new");
+        assertThat(capturedAggregate.identifiers().canonicalVolumeLink()).isEqualTo("nyt://book/new");
+        assertThat(capturedAggregate.identifiers().imageLinks())
             .containsEntry("thumbnail", "https://nytimes.example/new.jpg");
         verify(collectionPersistenceService, times(1)).upsertBestsellerMembership(
             any(BookCollectionPersistenceService.BestsellerMembershipDto.class)

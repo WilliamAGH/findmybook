@@ -1,7 +1,7 @@
 <script lang="ts">
   import { getSitemapPayload } from "$lib/services/pages";
   import { navigate } from "$lib/router/router";
-  import type { SitemapPayload } from "$lib/validation/schemas";
+  import type { Sitemap } from "$lib/validation/schemas";
   import { ChevronRight } from "@lucide/svelte";
 
   let {
@@ -16,7 +16,7 @@
 
   let loading = $state(true);
   let errorMessage = $state<string | null>(null);
-  let payload = $state<SitemapPayload | null>(null);
+  let payload = $state<Sitemap | null>(null);
   let openAuthorId = $state<string | null>(null);
 
   async function loadSitemap(currentView: "authors" | "books", currentLetter: string, currentPage: number): Promise<void> {

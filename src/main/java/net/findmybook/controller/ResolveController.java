@@ -21,7 +21,6 @@ import net.findmybook.service.BackfillCoordinator;
 import net.findmybook.service.BookDataOrchestrator;
 import net.findmybook.service.ExternalBookIdResolver;
 import net.findmybook.support.seo.CanonicalUrlResolver;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -33,6 +32,8 @@ import java.net.URI;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Controller for resolving external provider IDs to canonical book URLs.
@@ -50,8 +51,8 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/r")
-@Slf4j
 public class ResolveController {
+    private static final Logger log = LoggerFactory.getLogger(ResolveController.class);
 
     private final ExternalBookIdResolver resolver;
     private final BookDataOrchestrator bookDataOrchestrator;

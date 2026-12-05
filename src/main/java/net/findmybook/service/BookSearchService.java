@@ -10,7 +10,6 @@ import net.findmybook.util.IsbnUtils;
 import net.findmybook.util.PagingUtils;
 import net.findmybook.util.SearchQueryUtils;
 import net.findmybook.util.ValidationUtils;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -25,6 +24,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.util.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Postgres-first book search and detail projection service.
@@ -33,8 +34,8 @@ import org.springframework.util.StringUtils;
  *     (external search backfill orchestration).
  */
 @Service
-@Slf4j
 public class BookSearchService {
+    private static final Logger log = LoggerFactory.getLogger(BookSearchService.class);
 
     private static final int DEFAULT_LIMIT = 20;
     private static final int MAX_LIMIT = 200;

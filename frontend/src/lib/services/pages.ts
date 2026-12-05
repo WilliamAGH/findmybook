@@ -1,27 +1,25 @@
 import { getJson } from "$lib/services/http";
 import type { TimeWindow } from "$lib/services/searchConfig";
 import {
-  type HomePayload,
-  type SitemapPayload,
-  type CategoriesFacetsPayload,
+  type HomeContent,
+  type Sitemap,
+  type CategoryFacets,
   type PageMetadata,
   type RouteManifest,
-  HomePayloadSchema,
-  SitemapPayloadSchema,
-  CategoriesFacetsPayloadSchema,
+  HomeContentSchema,
+  SitemapSchema,
+  CategoryFacetsSchema,
   PageMetadataSchema,
   RouteManifestSchema,
 } from "$lib/validation/schemas";
 
-export type PopularWindow = TimeWindow;
-
 export interface HomePayloadRequestOptions {
-  popularWindow?: PopularWindow;
+  popularWindow?: TimeWindow;
   popularLimit?: number;
   recordView?: boolean;
 }
 
-export function getHomePagePayload(options: HomePayloadRequestOptions = {}): Promise<HomePayload> {
+export function getHomePagePayload(options: HomePayloadRequestOptions = {}): Promise<HomeContent> {
   const url = new URL("/api/pages/home", window.location.origin);
   if (options.popularWindow) {
     url.searchParams.set("popularWindow", options.popularWindow);
@@ -32,22 +30,22 @@ export function getHomePagePayload(options: HomePayloadRequestOptions = {}): Pro
   if (typeof options.recordView === "boolean") {
     url.searchParams.set("recordView", String(options.recordView));
   }
-  return getJson(`${url.pathname}${url.search}`, HomePayloadSchema, "getHomePagePayload");
+  return getJson(`${url.pathname}${url.search}`, HomeContentSchema, "getHomePagePayload");
 }
 
-export function getSitemapPayload(viewType: "authors" | "books", letter: string, pageNumber: number): Promise<SitemapPayload> {
+export function getSitemapPayload(viewType: "authors" | "books", letter: string, pageNumber: number): Promise<Sitemap> {
   const url = new URL("/api/pages/sitemap", window.location.origin);
   url.searchParams.set("view", viewType);
   url.searchParams.set("letter", letter);
   url.searchParams.set("page", String(pageNumber));
-  return getJson(`${url.pathname}${url.search}`, SitemapPayloadSchema, "getSitemapPayload");
+  return getJson(`${url.pathname}${url.search}`, SitemapSchema, "getSitemapPayload");
 }
 
-export function getCategoryFacets(limit = 24, minBooks = 1): Promise<CategoriesFacetsPayload> {
+export function getCategoryFacets(limit = 24, minBooks = 1): Promise<CategoryFacets> {
   const url = new URL("/api/pages/categories/facets", window.location.origin);
   url.searchParams.set("limit", String(limit));
   url.searchParams.set("minBooks", String(minBooks));
-  return getJson(`${url.pathname}${url.search}`, CategoriesFacetsPayloadSchema, "getCategoryFacets");
+  return getJson(`${url.pathname}${url.search}`, CategoryFacetsSchema, "getCategoryFacets");
 }
 
 export function getPageMetadata(path: string): Promise<PageMetadata> {

@@ -11,7 +11,6 @@ import io.github.resilience4j.ratelimiter.RateLimiter;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import io.github.resilience4j.reactor.ratelimiter.operator.RateLimiterOperator;
 import tools.jackson.databind.JsonNode;
-import lombok.extern.slf4j.Slf4j;
 import net.findmybook.util.LoggingUtils;
 import net.findmybook.util.ExternalApiLogger;
 import net.findmybook.util.ApplicationConstants;
@@ -32,10 +31,13 @@ import reactor.netty.http.client.PrematureCloseException;
 import java.io.IOException;
 import java.util.Optional;
 import java.time.Duration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
-@Slf4j
 public class GoogleApiFetcher {
+    private static final Logger log = LoggerFactory.getLogger(GoogleApiFetcher.class);
+
     private final WebClient webClient;
     private final ApiRequestMonitor apiRequestMonitor;
     private final ApiCircuitBreakerService circuitBreakerService;

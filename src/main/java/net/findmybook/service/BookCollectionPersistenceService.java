@@ -6,7 +6,6 @@ import net.findmybook.util.CategoryNormalizer;
 import net.findmybook.util.IdGenerator;
 import net.findmybook.util.JdbcUtils;
 import net.findmybook.util.LoggingUtils;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -15,10 +14,12 @@ import java.time.LocalDate;
 import java.util.Optional;
 import java.util.Locale;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
-@Slf4j
 public class BookCollectionPersistenceService {
+    private static final Logger log = LoggerFactory.getLogger(BookCollectionPersistenceService.class);
 
     private final JdbcTemplate jdbcTemplate;
 

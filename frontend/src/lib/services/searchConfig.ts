@@ -75,10 +75,15 @@ export function computeTotalPages(
   return hasMore ? Math.max(fromTotal, currentPage + 1) : fromTotal;
 }
 
+/** Page count up to which every page number is listed without ellipses. */
+const MAX_PAGES_WITHOUT_ELLIPSIS = 7;
+/** Current page beyond which a leading ellipsis follows page 1. */
+const LEADING_ELLIPSIS_AFTER_PAGE = 3;
+
 export function paginationRange(currentPage: number, total: number): (number | "ellipsis")[] {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  if (total <= MAX_PAGES_WITHOUT_ELLIPSIS) return Array.from({ length: total }, (_, i) => i + 1);
   const pages: (number | "ellipsis")[] = [1];
-  if (currentPage > 3) pages.push("ellipsis");
+  if (currentPage > LEADING_ELLIPSIS_AFTER_PAGE) pages.push("ellipsis");
   const start = Math.max(2, currentPage - 1);
   const end = Math.min(total - 1, currentPage + 1);
   for (let i = start; i <= end; i++) pages.push(i);

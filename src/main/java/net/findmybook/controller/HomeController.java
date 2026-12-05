@@ -2,6 +2,7 @@ package net.findmybook.controller;
 
 import net.findmybook.service.BookSeoMetadataService;
 import net.findmybook.support.seo.CanonicalUrlResolver;
+import net.findmybook.support.seo.RedirectLocationSpec;
 import net.findmybook.util.SearchExternalProviderUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -9,14 +10,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.util.UriComponentsBuilder;
 import org.springframework.util.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
@@ -72,34 +70,16 @@ public class HomeController extends SpaShellController {
                     .trim()
                     .replaceAll("\\s+", " ");
 
-                UriComponentsBuilder redirectBuilder = UriComponentsBuilder.fromPath("/search");
-                Map<String, String> redirectVariables = new LinkedHashMap<>();
-
-                if (StringUtils.hasText(processedQuery)) {
-                    redirectBuilder.queryParam("query", "{query}");
-                    redirectVariables.put("query", processedQuery);
-                }
-                redirectBuilder.queryParam("year", extractedYear);
-
-                if (StringUtils.hasText(orderBy)) {
-                    redirectBuilder.queryParam("orderBy", "{orderBy}");
-                    redirectVariables.put("orderBy", orderBy);
-                }
-                if (StringUtils.hasText(source)) {
-                    redirectBuilder.queryParam("source", "{source}");
-                    redirectVariables.put("source", source);
-                }
-                if (StringUtils.hasText(coverSource)) {
-                    redirectBuilder.queryParam("coverSource", "{coverSource}");
-                    redirectVariables.put("coverSource", coverSource);
-                }
-                if (StringUtils.hasText(resolution)) {
-                    redirectBuilder.queryParam("resolution", "{resolution}");
-                    redirectVariables.put("resolution", resolution);
-                }
+                RedirectLocationSpec redirect = RedirectLocationSpec.forPath("/search")
+                    .queryIfPresent("query", processedQuery)
+                    .query("year", Integer.toString(extractedYear))
+                    .queryIfPresent("orderBy", orderBy)
+                    .queryIfPresent("source", source)
+                    .queryIfPresent("coverSource", coverSource)
+                    .queryIfPresent("resolution", resolution);
 
                 return Mono.just(ResponseEntity.status(HttpStatus.SEE_OTHER)
-                    .location(canonicalUrlResolver.encodedLocation(redirectBuilder, redirectVariables))
+                    .location(canonicalUrlResolver.encodedLocation(redirect))
                     .build());
             }
         }

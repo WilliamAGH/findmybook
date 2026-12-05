@@ -1,6 +1,5 @@
 package net.findmybook.controller;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Predicate;
 import net.findmybook.model.Book;
@@ -8,6 +7,7 @@ import net.findmybook.domain.seo.SeoMetadata;
 import net.findmybook.service.BookSeoMetadataService;
 import net.findmybook.service.HomePageSectionsService;
 import net.findmybook.support.seo.CanonicalUrlResolver;
+import net.findmybook.support.seo.RedirectLocationSpec;
 import net.findmybook.util.IsbnUtils;
 import net.findmybook.util.SearchExternalProviderUtils;
 import org.slf4j.Logger;
@@ -84,27 +84,16 @@ public class BookDetailPageController extends SpaShellController {
                     return Mono.empty();
                 }
 
-                UriComponentsBuilder builder = UriComponentsBuilder.fromPath("/book").pathSegment("{canonical}");
-                Map<String, String> redirectVariables = new LinkedHashMap<>();
-                redirectVariables.put("canonical", canonical);
-                if (StringUtils.hasText(search.query())) {
-                    builder.queryParam("query", "{query}");
-                    redirectVariables.put("query", search.query());
-                }
+                RedirectLocationSpec redirect = RedirectLocationSpec.forPath("/book")
+                    .pathSegment("canonical", canonical)
+                    .queryIfPresent("query", search.query());
                 if (search.effectivePage() > 0) {
-                    builder.queryParam("page", "{page}");
-                    redirectVariables.put("page", Integer.toString(search.effectivePage()));
+                    redirect.query("page", Integer.toString(search.effectivePage()));
                 }
-                if (StringUtils.hasText(search.effectiveOrderBy())) {
-                    builder.queryParam("orderBy", "{orderBy}");
-                    redirectVariables.put("orderBy", search.effectiveOrderBy());
-                }
-                if (StringUtils.hasText(search.effectiveView())) {
-                    builder.queryParam("view", "{view}");
-                    redirectVariables.put("view", search.effectiveView());
-                }
+                redirect.queryIfPresent("orderBy", search.effectiveOrderBy())
+                    .queryIfPresent("view", search.effectiveView());
                 return Mono.just(ResponseEntity.status(HttpStatus.SEE_OTHER)
-                    .location(canonicalUrlResolver.encodedLocation(builder, redirectVariables))
+                    .location(canonicalUrlResolver.encodedLocation(redirect))
                     .build());
             });
 

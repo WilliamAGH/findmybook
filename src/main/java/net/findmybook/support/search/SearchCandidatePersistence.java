@@ -2,7 +2,6 @@ package net.findmybook.support.search;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import lombok.extern.slf4j.Slf4j;
 import net.findmybook.model.Book;
 import net.findmybook.service.BookDataOrchestrator;
 import net.findmybook.util.ApplicationConstants;
@@ -11,6 +10,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Central guard for async persistence of externally discovered search candidates.
@@ -18,8 +19,8 @@ import java.util.Optional;
  * <p>This keeps feature-flag and dependency checks in one place so search services do
  * not duplicate persistence gate logic.</p>
  */
-@Slf4j
 public final class SearchCandidatePersistence {
+    private static final Logger log = LoggerFactory.getLogger(SearchCandidatePersistence.class);
 
     static final int MAX_CANDIDATES_PER_BATCH =
         ApplicationConstants.Paging.DEFAULT_SEARCH_LIMIT

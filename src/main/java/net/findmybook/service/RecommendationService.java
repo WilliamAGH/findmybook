@@ -13,7 +13,6 @@ import net.findmybook.model.Book;
 import net.findmybook.service.BookRecommendationPersistenceService.RecommendationRecord;
 import net.findmybook.util.LoggingUtils;
 import net.findmybook.util.cover.CoverPrioritizer;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.stereotype.Service;
@@ -32,9 +31,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 @Service
-@Slf4j
 public class RecommendationService {
+    private static final Logger log = LoggerFactory.getLogger(RecommendationService.class);
+
     private static final int DEFAULT_RECOMMENDATION_COUNT = 6;
     private static final int FETCH_CONCURRENCY = 4;
     private static final int FETCH_PREFETCH = 8;
