@@ -20,10 +20,12 @@ import net.findmybook.service.BookSeoMetadataService;
 import net.findmybook.service.BackfillCoordinator;
 import net.findmybook.service.BookDataOrchestrator;
 import net.findmybook.service.ExternalBookIdResolver;
+import net.findmybook.support.seo.BookOpenGraphPngRenderer;
 import net.findmybook.support.seo.CanonicalUrlResolver;
 import net.findmybook.service.HomePageSectionsService;
 import net.findmybook.service.image.LocalDiskCoverCacheService;
 import net.findmybook.util.SearchExternalProviderUtils;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -89,6 +91,11 @@ class HomeControllerTest {
         CacheManager cacheManager() {
             return new NoOpCacheManager();
         }
+    }
+
+    @BeforeAll
+    static void warmOpenGraphRenderer() {
+        new BookOpenGraphPngRenderer().render("Warmup", "", null);
     }
 
     @BeforeEach

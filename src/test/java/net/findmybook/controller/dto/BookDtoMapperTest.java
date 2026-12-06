@@ -2,7 +2,7 @@ package net.findmybook.controller.dto;
 
 import net.findmybook.dto.BookCard;
 import net.findmybook.model.Book;
-import net.findmybook.model.Book.Edition;
+import net.findmybook.model.Edition;
 import net.findmybook.model.image.CoverImageSource;
 import net.findmybook.model.image.CoverImages;
 import net.findmybook.util.ApplicationConstants;

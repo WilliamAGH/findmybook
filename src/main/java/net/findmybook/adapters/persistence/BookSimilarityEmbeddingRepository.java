@@ -226,6 +226,14 @@ public class BookSimilarityEmbeddingRepository {
     /**
      * Finds nearest persisted book-level vectors for the active similarity contract.
      *
+     * <p>The anchor vector is read through a scalar subquery so Postgres evaluates it once before the
+     * scan and pgvector can serve the distance ordering from {@code idx_book_similarity_vectors_qwen_hnsw};
+     * a missing anchor skips the scan entirely.
+     * Ordering by a joined column instead forces a sequential scan and sort of every stored vector,
+     * which held pooled connections for tens of seconds under crawler load. Strict iterative
+     * scanning searches for more candidates after filtering, but can stop at the index scan limits.
+     * A statement deadline keeps a slow plan or lock wait from occupying the pool indefinitely.</p>
+     *
      * @param sourceBookId canonical source book UUID
      * @param modelVersion active model version
      * @param profileHash active fusion profile hash
@@ -237,6 +245,10 @@ public class BookSimilarityEmbeddingRepository {
         if (sourceBookId == null || limit <= 0) {
             return List.of();
         }
+        jdbcTemplate.execute("""
+            SET LOCAL statement_timeout = '1s';
+            SET LOCAL hnsw.iterative_scan = strict_order
+            """);
         return jdbcTemplate.query(
             """
             WITH anchor AS (
@@ -246,28 +258,33 @@ public class BookSimilarityEmbeddingRepository {
                 AND book_id = ?
                 AND model_version = ?
                 AND profile_hash = ?
-                AND qwen_4b_fp16 IS NOT NULL
+                AND l2_norm(qwen_4b_fp16) > 0
               LIMIT 1
             )
-            SELECT candidate.book_id,
-                   1 - (candidate.qwen_4b_fp16 <=> anchor.qwen_4b_fp16) AS similarity
-            FROM anchor
-            JOIN book_similarity_vectors candidate
-              ON candidate.source_type = 'book'
-             AND candidate.book_id <> ?
-             AND candidate.model_version = ?
-             AND candidate.profile_hash = ?
-             AND candidate.qwen_4b_fp16 IS NOT NULL
-            WHERE NOT EXISTS (
-              SELECT 1
-              FROM work_cluster_members source_member
-              JOIN work_cluster_members candidate_member
-                ON candidate_member.cluster_id = source_member.cluster_id
-              WHERE source_member.book_id = ?
-                AND candidate_member.book_id = candidate.book_id
-            )
-            ORDER BY candidate.qwen_4b_fp16 <=> anchor.qwen_4b_fp16
-            LIMIT ?
+            SELECT nearest.book_id,
+                   1 - nearest.distance AS similarity
+            FROM (
+              SELECT candidate.book_id,
+                     candidate.qwen_4b_fp16 <=> (SELECT qwen_4b_fp16 FROM anchor) AS distance
+              FROM book_similarity_vectors candidate
+              WHERE EXISTS (SELECT 1 FROM anchor)
+                AND candidate.source_type = 'book'
+                AND candidate.book_id <> ?
+                AND candidate.model_version = ?
+                AND candidate.profile_hash = ?
+                AND candidate.qwen_4b_fp16 IS NOT NULL
+                AND NOT EXISTS (
+                  SELECT 1
+                  FROM work_cluster_members source_member
+                  JOIN work_cluster_members candidate_member
+                    ON candidate_member.cluster_id = source_member.cluster_id
+                  WHERE source_member.book_id = ?
+                    AND candidate_member.book_id = candidate.book_id
+                )
+              ORDER BY distance
+              LIMIT ?
+            ) nearest
+            ORDER BY nearest.distance
             """,
             (rs, rowNum) -> new NearestBookRow(
                 rs.getObject("book_id", UUID.class),

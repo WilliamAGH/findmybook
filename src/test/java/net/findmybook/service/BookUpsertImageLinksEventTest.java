@@ -23,6 +23,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -44,6 +45,10 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+// Testcontainers is declared first so its container stops after Spring closes the context and its
+// Hikari pool; a cached context would otherwise refill the pool against a stopped database at JVM exit.
+@Testcontainers
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(properties = {
     "openai.api.key=test",
     "APP_ADMIN_PASSWORD=test-password",
@@ -52,7 +57,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
     "app.security.user.password=test-password"
 })
 @ActiveProfiles("test")
-@Testcontainers
 @Import(BookUpsertImageLinksEventTest.EventConfig.class)
 class BookUpsertImageLinksEventTest {
 

@@ -1,14 +1,12 @@
 package net.findmybook.controller.dto;
 
 import java.io.Serializable;
-import java.util.Collections;
 import java.util.Map;
+import net.findmybook.support.qualifier.QualifierAttributes;
 
-/** DTO representing a qualifier/tag assignment; callers hand over ownership of the attribute map. */
+/** DTO representing a qualifier/tag assignment; attributes are snapshotted at construction. */
 public record TagDto(String key, Map<String, Serializable> attributes) {
     public TagDto {
-        attributes = attributes == null || attributes.isEmpty()
-            ? Map.of()
-            : Collections.unmodifiableMap(attributes);
+        attributes = QualifierAttributes.copyOf(attributes);
     }
 }

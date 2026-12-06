@@ -33,6 +33,7 @@ import net.findmybook.util.ReactiveControllerUtils;
 import net.findmybook.util.SearchExternalProviderUtils;
 import net.findmybook.util.SearchQueryUtils;
 import net.findmybook.util.UuidUtils;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
@@ -267,10 +268,13 @@ public class BookController {
             return similarBooksResponseUseCase.resolveSimilarBooks(identifier, sourceUuid, safeLimit);
         });
 
-        return ReactiveControllerUtils.withErrorHandling(
-            similarBooks,
-            String.format("Failed to load similar books for '%s'", identifier)
-        );
+        return ReactiveControllerUtils.buildResponse(similarBooks)
+            .onErrorResume(QueryTimeoutException.class, timeout -> {
+                log.warn("Database query timed out while loading similar books for '{}'", identifier);
+                return Mono.just(ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build());
+            })
+            .onErrorResume(failure -> ReactiveControllerUtils.withErrorHandling(
+                Mono.error(failure), String.format("Failed to load similar books for '%s'", identifier)));
     }
 
     private Mono<ResponseEntity<BookDto>> resolveBookRequest(String identifier,

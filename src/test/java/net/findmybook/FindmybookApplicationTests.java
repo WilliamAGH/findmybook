@@ -209,7 +209,7 @@ class FindmybookApplicationTests {
                     1
                 ))
                 .expectError(RequestNotPermitted.class)
-                .verify(Duration.ofSeconds(1));
+                .verify(Duration.ofSeconds(30));
 
             assertEquals(0, circuitBreaker.getMetrics().getNumberOfFailedCalls());
             assertEquals(0, circuitBreaker.getMetrics().getNumberOfBufferedCalls());

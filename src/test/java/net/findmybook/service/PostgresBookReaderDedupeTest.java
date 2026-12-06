@@ -2,6 +2,7 @@ package net.findmybook.service;
 
 import net.findmybook.mapper.GoogleBooksMapper;
 import net.findmybook.model.Book;
+import net.findmybook.model.Edition;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -72,9 +73,9 @@ class PostgresBookReaderDedupeTest {
                     assertThat(book.getWeightGrams()).isEqualTo(540.0);
                     assertThat(book.getRawJsonResponse()).contains("google-primary");
 
-                    List<Book.Edition> editions = book.getOtherEditions();
+                    List<Edition> editions = book.getOtherEditions();
                     assertThat(editions).hasSize(1);
-                    Book.Edition edition = editions.getFirst();
+                    Edition edition = editions.getFirst();
                     assertThat(edition.getIdentifier()).isEqualTo("primary-fixture-paperback");
                     assertThat(edition.getGoogleBooksId()).isEqualTo("google-paper");
                     assertThat(edition.getEditionIsbn13()).isEqualTo("9780000000222");
@@ -133,7 +134,7 @@ class PostgresBookReaderDedupeTest {
         book.setWeightGrams(540.0);
         book.setRawJsonResponse("{\"id\":\"google-primary\"}");
         book.setAuthors(List.of("Edition Author"));
-        Book.Edition edition = new Book.Edition();
+        Edition edition = new Edition();
         edition.setIdentifier("primary-fixture-paperback");
         edition.setGoogleBooksId("google-paper");
         edition.setEditionIsbn13("9780000000222");
@@ -165,14 +166,14 @@ class PostgresBookReaderDedupeTest {
         return clone;
     }
 
-    private List<Book.Edition> copyEditions(List<Book.Edition> editions) {
+    private List<Edition> copyEditions(List<Edition> editions) {
         return editions.stream()
                 .map(this::copyEdition)
                 .toList();
     }
 
-    private Book.Edition copyEdition(Book.Edition original) {
-        Book.Edition clone = new Book.Edition();
+    private Edition copyEdition(Edition original) {
+        Edition clone = new Edition();
         clone.setIdentifier(original.getIdentifier());
         clone.setGoogleBooksId(original.getGoogleBooksId());
         clone.setEditionIsbn13(original.getEditionIsbn13());

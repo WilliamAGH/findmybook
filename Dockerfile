@@ -92,6 +92,10 @@ COPY --from=extractor --chown=appuser:appgroup /app/extracted/spring-boot-loader
 COPY --from=extractor --chown=appuser:appgroup /app/extracted/snapshot-dependencies/ ./
 COPY --from=extractor --chown=appuser:appgroup /app/extracted/application/ ./
 
+# Pre-create the log directory owned by appuser so a fresh named volume on any
+# Swarm node inherits that ownership; a root-owned volume stops Logback and boot.
+RUN mkdir -p /app/logs && chown appuser:appgroup /app/logs
+
 USER appuser
 
 # Gate rolling updates on Spring's application-readiness lifecycle. This

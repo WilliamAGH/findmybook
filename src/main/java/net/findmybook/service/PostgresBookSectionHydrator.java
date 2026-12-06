@@ -1,6 +1,7 @@
 package net.findmybook.service;
 
 import net.findmybook.model.Book;
+import net.findmybook.model.CollectionAssignment;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -73,11 +74,11 @@ final class PostgresBookSectionHydrator {
                          lower(bc.display_name)
                 """.formatted(UNPOSITIONED_SORT_ORDER);
         try {
-            List<Book.CollectionAssignment> assignments = jdbcTemplate.query(
+            List<CollectionAssignment> assignments = jdbcTemplate.query(
                 sql,
                 ps -> ps.setObject(1, canonicalId),
                 (rs, rowNum) -> {
-                    Book.CollectionAssignment assignment = new Book.CollectionAssignment();
+                    CollectionAssignment assignment = new CollectionAssignment();
                     assignment.setCollectionId(rs.getString("id"));
                     assignment.setName(rs.getString("display_name"));
                     assignment.setCollectionType(rs.getString("collection_type"));

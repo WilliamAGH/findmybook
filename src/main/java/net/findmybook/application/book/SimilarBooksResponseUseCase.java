@@ -19,6 +19,7 @@ import net.findmybook.service.RecommendationService;
 import net.findmybook.util.cover.CoverPrioritizer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import reactor.core.publisher.Mono;
@@ -65,7 +66,7 @@ public class SimilarBooksResponseUseCase {
                 return fetchEmbeddingBookDtos(sourceUuid, safeLimit);
             })
             .subscribeOn(Schedulers.boundedElastic())
-            .onErrorResume(embeddingFailure -> {
+            .onErrorResume(embeddingFailure -> !(embeddingFailure instanceof QueryTimeoutException), embeddingFailure -> {
                 log.warn(
                     "Embedding similar-book lookup failed for '{}'; using recommendation fallback.",
                     identifier,
