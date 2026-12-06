@@ -1,20 +1,29 @@
 package net.findmybook.adapters.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import javax.sql.DataSource;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -45,20 +54,43 @@ class BookSimilarityEmbeddingRepositoryNearestBooksTest {
         .withCopyToContainer(MountableFile.forHostPath(Path.of("src/main/resources/schema.sql").toAbsolutePath()),
             "/docker-entrypoint-initdb.d/000-schema.sql");
 
+    private static AnnotationConfigApplicationContext context;
+    private static DataSource dataSource;
     private static SqlRecordingJdbcTemplate jdbcTemplate;
+    private static BookSimilarityEmbeddingRepository repository;
     private static TransactionTemplate readOnlyTransaction;
     private static UUID anchorBookId;
+    private static UUID bookWithoutVectorId;
+    private static UUID zeroVectorBookId;
     private static List<UUID> activeNeighborIdsByDistance;
 
     @BeforeAll
     static void seedVectors() {
-        DataSource dataSource = new DriverManagerDataSource(
+        DriverManagerDataSource postgresDataSource = new DriverManagerDataSource(
             POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+        Properties connectionProperties = new Properties();
+        connectionProperties.setProperty("options", "-c lock_timeout=5s");
+        postgresDataSource.setConnectionProperties(connectionProperties);
+        dataSource = postgresDataSource;
         jdbcTemplate = new SqlRecordingJdbcTemplate(dataSource);
-        readOnlyTransaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        DataSourceTransactionManager transactionManager = new DataSourceTransactionManager(dataSource);
+        readOnlyTransaction = new TransactionTemplate(transactionManager);
         readOnlyTransaction.setReadOnly(true);
 
+        context = new AnnotationConfigApplicationContext();
+        context.register(TransactionConfiguration.class);
+        context.registerBean(DataSourceTransactionManager.class, () -> transactionManager);
+        context.registerBean(BookSimilarityEmbeddingRepository.class,
+            () -> new BookSimilarityEmbeddingRepository(jdbcTemplate, new ObjectMapper()));
+        context.refresh();
+        repository = context.getBean(BookSimilarityEmbeddingRepository.class);
+
+        bookWithoutVectorId = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO books(id, title, slug) VALUES (?, ?, ?)",
+            bookWithoutVectorId, "missing-vector", "missing-vector");
         anchorBookId = insertVector("anchor", ACTIVE_MODEL_VERSION, 0.0);
+        zeroVectorBookId = insertVector("zero-vector", ACTIVE_MODEL_VERSION,
+            "[0" + ",0".repeat(VECTOR_DIMENSIONS - 1) + "]");
         // Decoys sit closer to the anchor than every active neighbor, so a non-iterative HNSW scan
         // (ef_search 40) returns only decoys and the model-version filter leaves nothing.
         IntStream.range(0, DECOY_COUNT)
@@ -69,11 +101,15 @@ class BookSimilarityEmbeddingRepositoryNearestBooksTest {
         }
     }
 
+    @AfterAll
+    static void closeContext() {
+        if (context != null) {
+            context.close();
+        }
+    }
+
     @Test
     void should_ReturnActiveNeighborsFromHnswIndex_When_CloserVectorsBelongToAnotherModelVersion() {
-        BookSimilarityEmbeddingRepository repository =
-            new BookSimilarityEmbeddingRepository(jdbcTemplate, new ObjectMapper());
-
         record LookupResult(List<UUID> neighborIds, String plan) {}
         LookupResult result = readOnlyTransaction.execute(status -> {
             // With a few dozen rows, scanning and sorting is cheapest. Production holds over 100,000
@@ -100,20 +136,51 @@ class BookSimilarityEmbeddingRepositoryNearestBooksTest {
     }
 
     @Test
-    void should_ReturnNoNeighbors_When_AnchorHasNoVectorForModelVersion() {
-        BookSimilarityEmbeddingRepository repository =
-            new BookSimilarityEmbeddingRepository(jdbcTemplate, new ObjectMapper());
+    void should_SkipCandidateScan_When_AnchorHasNoCosineDirection() {
+        for (UUID unsearchableBookId : List.of(bookWithoutVectorId, zeroVectorBookId)) {
+            assertThat(repository.findNearestBooks(unsearchableBookId, ACTIVE_MODEL_VERSION, PROFILE_HASH, ACTIVE_NEIGHBOR_COUNT))
+                .isEmpty();
+            String plan = jdbcTemplate.queryForList(
+                    "EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF) " + jdbcTemplate.lastQuerySql,
+                    String.class, jdbcTemplate.lastQueryArguments)
+                .stream()
+                .collect(Collectors.joining("\n"));
+            assertThat(plan).containsPattern("(?m)Scan .*candidate.*\\(never executed\\)");
+        }
+    }
 
-        List<BookSimilarityEmbeddingRepository.NearestBookRow> neighbors = readOnlyTransaction.execute(status ->
-            repository.findNearestBooks(anchorBookId, "qwen-missing", PROFILE_HASH, ACTIVE_NEIGHBOR_COUNT));
+    @Test
+    void should_ThrowQueryTimeout_When_VectorTableLockBlocksNearestBooks() throws SQLException {
+        try (Connection lockConnection = dataSource.getConnection()) {
+            lockConnection.setAutoCommit(false);
+            try {
+                try (Statement statement = lockConnection.createStatement()) {
+                    statement.execute("LOCK TABLE book_similarity_vectors IN ACCESS EXCLUSIVE MODE");
+                }
 
-        assertThat(neighbors).isEmpty();
+                assertThatExceptionOfType(QueryTimeoutException.class)
+                    .isThrownBy(() -> repository.findNearestBooks(
+                        anchorBookId, ACTIVE_MODEL_VERSION, PROFILE_HASH, ACTIVE_NEIGHBOR_COUNT))
+                    .satisfies(failure -> assertThat(failure.getMostSpecificCause())
+                        .isInstanceOfSatisfying(SQLException.class,
+                            sqlFailure -> assertThat(sqlFailure.getSQLState()).isEqualTo("57014")));
+            } finally {
+                lockConnection.rollback();
+            }
+        }
+    }
+
+    @EnableTransactionManagement
+    static class TransactionConfiguration {
     }
 
     private static UUID insertVector(String slug, String modelVersion, double angleRadians) {
+        return insertVector(slug, modelVersion, unitVectorLiteral(angleRadians));
+    }
+
+    private static UUID insertVector(String slug, String modelVersion, String vectorLiteral) {
         UUID bookId = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO books(id, title, slug) VALUES (?, ?, ?)", bookId, slug, slug);
-        String vectorLiteral = unitVectorLiteral(angleRadians);
         jdbcTemplate.update("""
             INSERT INTO book_similarity_vectors
               (book_id, profile_id, profile_hash, model, model_version, input_format, section_hash,

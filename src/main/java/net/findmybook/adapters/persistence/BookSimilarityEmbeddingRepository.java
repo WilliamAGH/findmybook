@@ -230,9 +230,9 @@ public class BookSimilarityEmbeddingRepository {
      * scan and pgvector can serve the distance ordering from {@code idx_book_similarity_vectors_qwen_hnsw};
      * a missing anchor skips the scan entirely.
      * Ordering by a joined column instead forces a sequential scan and sort of every stored vector,
-     * which held pooled connections for tens of seconds under crawler load. Model, profile, and
-     * cluster filters apply after the index scan, so strict iterative scanning keeps reading the
-     * index in distance order until {@code limit} matching rows are found.</p>
+     * which held pooled connections for tens of seconds under crawler load. Strict iterative
+     * scanning searches for more candidates after filtering, but can stop at the index scan limits.
+     * A statement deadline keeps a slow plan or lock wait from occupying the pool indefinitely.</p>
      *
      * @param sourceBookId canonical source book UUID
      * @param modelVersion active model version
@@ -245,7 +245,10 @@ public class BookSimilarityEmbeddingRepository {
         if (sourceBookId == null || limit <= 0) {
             return List.of();
         }
-        jdbcTemplate.execute("SET LOCAL hnsw.iterative_scan = strict_order");
+        jdbcTemplate.execute("""
+            SET LOCAL statement_timeout = '1s';
+            SET LOCAL hnsw.iterative_scan = strict_order
+            """);
         return jdbcTemplate.query(
             """
             WITH anchor AS (
@@ -255,7 +258,7 @@ public class BookSimilarityEmbeddingRepository {
                 AND book_id = ?
                 AND model_version = ?
                 AND profile_hash = ?
-                AND qwen_4b_fp16 IS NOT NULL
+                AND l2_norm(qwen_4b_fp16) > 0
               LIMIT 1
             )
             SELECT nearest.book_id,

@@ -19,9 +19,14 @@ import net.findmybook.service.image.CoverPersistenceService;
 import net.findmybook.util.cover.CoverUrlResolver;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.mock.web.MockMultipartFile;
 import reactor.core.publisher.Mono;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
@@ -96,6 +101,22 @@ class BookControllerAuxiliaryEndpointsTest extends AbstractBookControllerMvcTest
             .andExpect(jsonPath("$[0].extras['recommendation.source']", equalTo(SimilarBooksResponseUseCase.EMBEDDING_SOURCE)));
 
         verify(bookSearchService, never()).fetchRecommendationCards(any(UUID.class), anyInt());
+        verify(recommendationService, never()).regenerateSimilarBooks(any(), anyInt());
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void should_Return503_When_EmbeddingLookupTimesOut(CapturedOutput output) throws Exception {
+        UUID bookUuid = UUID.fromString(fixtureBook.getId());
+        when(bookIdentifierResolver.resolveToUuid(fixtureBook.getSlug())).thenReturn(Optional.of(bookUuid));
+        when(bookSimilarityEmbeddingService.findNearestBooks(bookUuid, 3))
+            .thenThrow(new QueryTimeoutException("similar-book lookup timed out"));
+
+        performAsync(get("/api/books/" + fixtureBook.getSlug() + "/similar").param("limit", "3"))
+            .andExpect(status().isServiceUnavailable());
+
+        assertThat(output.getAll())
+            .contains("WARN", "Database query timed out while loading similar books for '" + fixtureBook.getSlug() + "'");
         verify(recommendationService, never()).regenerateSimilarBooks(any(), anyInt());
     }
 
