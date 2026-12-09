@@ -56,6 +56,8 @@ public class OpenLibraryBookDataService {
     private static final int DEFAULT_SEARCH_LIMIT = 40;
     private static final int OPEN_LIBRARY_PAGE_SIZE = 100;
     private static final int WORK_DETAILS_MAX_ENRICHMENTS = 2;
+    /** Longest an optional enrichment lookup waits for the shared request budget before it is shed. */
+    private static final Duration LOOKUP_ADMISSION_WAIT = Duration.ofSeconds(3);
     private static final Duration WORK_DETAILS_TIMEOUT = Duration.ofSeconds(3);
     private static final Duration ISBN_EDITION_DETAILS_TIMEOUT = Duration.ofSeconds(3);
     private static final String SEARCH_FIELDS =
@@ -271,23 +273,15 @@ public class OpenLibraryBookDataService {
     }
 
     /**
-     * Spends one total budget on admission plus the HTTP exchange. Queueing past the budget is a local
-     * capacity shed ({@link RequestNotPermitted}); only the time left after admission bounds the exchange,
-     * so a {@link java.util.concurrent.TimeoutException} always means OpenLibrary itself was slow.
+     * Bounds the admission wait and the HTTP exchange separately. A lookup still queued after
+     * {@link #LOOKUP_ADMISSION_WAIT} is a local capacity shed ({@link RequestNotPermitted}); once admitted,
+     * the exchange gets its own full {@code responseTimeout}, so a {@link java.util.concurrent.TimeoutException}
+     * means OpenLibrary itself was slow, never that the lookup waited behind other requests.
      */
-    private Mono<JsonNode> exchangeOpenLibraryJson(WebClient.RequestHeadersSpec<?> request, Duration totalBudget) {
-        return Mono.defer(() -> {
-            long deadlineNanos = System.nanoTime() + totalBudget.toNanos();
-            return admitExchange()
-                .timeout(totalBudget, localDenial())
-                .flatMap(permitted -> {
-                    Duration remaining = Duration.ofNanos(deadlineNanos - System.nanoTime());
-                    if (!permitted || remaining.isNegative() || remaining.isZero()) {
-                        return localDenial();
-                    }
-                    return retrieveJson(request).timeout(remaining);
-                });
-        });
+    private Mono<JsonNode> exchangeOpenLibraryJson(WebClient.RequestHeadersSpec<?> request, Duration responseTimeout) {
+        return admitExchange()
+            .timeout(LOOKUP_ADMISSION_WAIT, localDenial())
+            .flatMap(permitted -> permitted ? retrieveJson(request).timeout(responseTimeout) : localDenial());
     }
 
     private Mono<Boolean> admitExchange() {
