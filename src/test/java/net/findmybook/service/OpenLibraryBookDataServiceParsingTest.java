@@ -241,17 +241,19 @@ class OpenLibraryBookDataServiceParsingTest {
     }
 
     @Test
-    @DisplayName("work detail queued past its budget is shed locally, not logged as an OpenLibrary timeout")
-    void should_ShedWorkDetailWithoutStack_When_AdmissionQueueOutlastsBudget() {
-        List<String> requestPaths = new CopyOnWriteArrayList<>();
+    @DisplayName("work details queued past the admission wait are shed locally, not logged as OpenLibrary timeouts")
+    void should_ShedQueuedWorkDetailsWithoutStack_When_ConcurrentSearchesOutlastAdmissionWait() {
+        int concurrentSearches = 10;
         OpenLibraryBookDataService service = openLibraryBookDataService(
             WebClient.builder().exchangeFunction(request -> {
-                requestPaths.add(request.url().getPath());
-                return jsonResponse("""
-                    {"docs":[{"key":"/works/OL1W","title":"Base Search Book"}]}
-                    """);
+                String requestPath = request.url().getPath();
+                if ("/search.json".equals(requestPath)) {
+                    String workKey = request.url().getQuery().replaceAll(".*q=search-(\\d+).*", "OL$1W");
+                    return jsonResponse("{\"docs\":[{\"key\":\"/works/" + workKey + "\",\"title\":\"Queued Book\"}]}");
+                }
+                return jsonResponse("{\"description\":\"Complete work description.\"}");
             }),
-            rateLimiterRegistry(1, Duration.ofHours(1), Duration.ofSeconds(10))
+            rateLimiterRegistry(1, Duration.ofMillis(500), Duration.ofMillis(500))
         );
         Logger logger = (Logger) LoggerFactory.getLogger(OpenLibraryBookDataService.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
@@ -259,16 +261,16 @@ class OpenLibraryBookDataServiceParsingTest {
         logger.addAppender(appender);
 
         try {
-            StepVerifier.create(service.queryBooksByEverything("snow crash", null, 0, 1))
-                .assertNext(book -> assertThat(book.getId()).isEqualTo("OL1W"))
+            StepVerifier.create(Flux.range(0, concurrentSearches)
+                    .flatMap(index -> service.queryBooksByEverything("search-" + index, null, 0, 1), concurrentSearches))
+                .expectNextCount(concurrentSearches)
                 .expectComplete()
-                .verify(Duration.ofSeconds(8));
+                .verify(Duration.ofSeconds(20));
 
-            assertThat(requestPaths).containsExactly("/search.json");
             assertThat(appender.list)
                 .extracting(ILoggingEvent::getFormattedMessage)
                 .noneMatch(message -> message.contains("work detail lookup failed"))
-                .anyMatch(message -> message.contains("work detail lookup for OL1W") && message.contains("denied locally"));
+                .anyMatch(message -> message.contains("work detail lookup for") && message.contains("denied locally"));
             assertThat(appender.list).allSatisfy(event -> assertThat(event.getThrowableProxy()).isNull());
         } finally {
             logger.detachAppender(appender);
