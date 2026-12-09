@@ -223,6 +223,7 @@
       `published_date` (ISO-8601 date or null).
   - Side effect:
     - Each request appends a `page_view_events` row with `page_key = "homepage"`.
+  - `popularBooks` reads a ranking the server recomputes for every window at startup and every 15 minutes, so it can trail live views by up to 15 minutes. A request aggregates view events itself only when its window has no ranking yet or the ranking is over an hour old because refreshes keep failing.
   - Home payload enforces cover-bearing cards only:
     - Placeholder/null-equivalent cover values are excluded.
     - Grayscale covers are excluded.
