@@ -267,9 +267,33 @@ public class OpenLibraryBookDataService {
     }
 
     private Mono<JsonNode> exchangeOpenLibraryJson(WebClient.RequestHeadersSpec<?> request) {
+        return admitExchange().flatMap(permitted -> permitted ? retrieveJson(request) : localDenial());
+    }
+
+    /**
+     * Spends one total budget on admission plus the HTTP exchange. Queueing past the budget is a local
+     * capacity shed ({@link RequestNotPermitted}); only the time left after admission bounds the exchange,
+     * so a {@link java.util.concurrent.TimeoutException} always means OpenLibrary itself was slow.
+     */
+    private Mono<JsonNode> exchangeOpenLibraryJson(WebClient.RequestHeadersSpec<?> request, Duration totalBudget) {
+        return Mono.defer(() -> {
+            long deadlineNanos = System.nanoTime() + totalBudget.toNanos();
+            return admitExchange()
+                .timeout(totalBudget, localDenial())
+                .flatMap(permitted -> {
+                    Duration remaining = Duration.ofNanos(deadlineNanos - System.nanoTime());
+                    if (!permitted || remaining.isNegative() || remaining.isZero()) {
+                        return localDenial();
+                    }
+                    return retrieveJson(request).timeout(remaining);
+                });
+        });
+    }
+
+    private Mono<Boolean> admitExchange() {
         // A cancelled waiter must finish its reservation before the worker admits the next one.
         // Interrupting it would leave a future permit reserved and make the next caller fail.
-        return Mono.<Boolean>create(sink -> {
+        return Mono.create(sink -> {
             AtomicBoolean cancelled = new AtomicBoolean();
             sink.onCancel(() -> cancelled.set(true));
             admissionScheduler.schedule(() -> {
@@ -277,10 +301,15 @@ public class OpenLibraryBookDataService {
                     sink.success(requestRateLimiter.acquirePermission());
                 }
             });
-        })
-            .flatMap(permitted -> permitted
-                ? request.retrieve().bodyToMono(JsonNode.class)
-                : Mono.error(RequestNotPermitted.createRequestNotPermitted(requestRateLimiter)));
+        });
+    }
+
+    private static Mono<JsonNode> retrieveJson(WebClient.RequestHeadersSpec<?> request) {
+        return request.retrieve().bodyToMono(JsonNode.class);
+    }
+
+    private <T> Mono<T> localDenial() {
+        return Mono.error(() -> RequestNotPermitted.createRequestNotPermitted(requestRateLimiter));
     }
 
     @PreDestroy
@@ -381,8 +410,7 @@ public class OpenLibraryBookDataService {
                 .queryParam("bibkeys", bibKey)
                 .queryParam("format", "json")
                 .queryParam("jscmd", "details")
-                .build()))
-            .timeout(ISBN_EDITION_DETAILS_TIMEOUT)
+                .build()), ISBN_EDITION_DETAILS_TIMEOUT)
             .map(responseNode -> mergeIsbnEditionDetails(book, responseNode, bibKey, queryIsbn13Identity))
             .onErrorResume(RequestNotPermitted.class, ignoredDenial -> retainAfterAdmissionDenial(
                 book,
@@ -442,8 +470,7 @@ public class OpenLibraryBookDataService {
         }
 
         return exchangeOpenLibraryJson(webClient.get()
-            .uri(uriBuilder -> uriBuilder.path("/works/{workId}.json").build(book.getId())))
-            .timeout(WORK_DETAILS_TIMEOUT)
+            .uri(uriBuilder -> uriBuilder.path("/works/{workId}.json").build(book.getId())), WORK_DETAILS_TIMEOUT)
             .map(workNode -> mergeWorkDetails(book, workNode))
             .onErrorResume(RequestNotPermitted.class, ignoredDenial -> retainAfterAdmissionDenial(
                 book,
@@ -462,7 +489,7 @@ public class OpenLibraryBookDataService {
     }
 
     private Mono<Book> retainAfterAdmissionDenial(Book book, String requestDescription) {
-        log.info("OpenLibrary {} denied locally; retaining parsed search book", requestDescription);
+        log.warn("OpenLibrary {} denied locally; retaining parsed search book", requestDescription);
         return Mono.just(book);
     }
 

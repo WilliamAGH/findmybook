@@ -241,6 +241,42 @@ class OpenLibraryBookDataServiceParsingTest {
     }
 
     @Test
+    @DisplayName("work detail queued past its budget is shed locally, not logged as an OpenLibrary timeout")
+    void should_ShedWorkDetailWithoutStack_When_AdmissionQueueOutlastsBudget() {
+        List<String> requestPaths = new CopyOnWriteArrayList<>();
+        OpenLibraryBookDataService service = openLibraryBookDataService(
+            WebClient.builder().exchangeFunction(request -> {
+                requestPaths.add(request.url().getPath());
+                return jsonResponse("""
+                    {"docs":[{"key":"/works/OL1W","title":"Base Search Book"}]}
+                    """);
+            }),
+            rateLimiterRegistry(1, Duration.ofHours(1), Duration.ofSeconds(10))
+        );
+        Logger logger = (Logger) LoggerFactory.getLogger(OpenLibraryBookDataService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+
+        try {
+            StepVerifier.create(service.queryBooksByEverything("snow crash", null, 0, 1))
+                .assertNext(book -> assertThat(book.getId()).isEqualTo("OL1W"))
+                .expectComplete()
+                .verify(Duration.ofSeconds(8));
+
+            assertThat(requestPaths).containsExactly("/search.json");
+            assertThat(appender.list)
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .noneMatch(message -> message.contains("work detail lookup failed"))
+                .anyMatch(message -> message.contains("work detail lookup for OL1W") && message.contains("denied locally"));
+            assertThat(appender.list).allSatisfy(event -> assertThat(event.getThrowableProxy()).isNull());
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+    }
+
+    @Test
     @DisplayName("paged fallback logs one bounded warning without a throwable stack")
     void searchBooksFallback_logsOneBoundedWarning() {
         OpenLibraryBookDataService service = openLibraryBookDataService();
