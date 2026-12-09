@@ -40,7 +40,6 @@ import java.util.stream.Stream;
 public class NytBestsellerPersistenceCollaborator {
 
     private static final Logger log = LoggerFactory.getLogger(NytBestsellerPersistenceCollaborator.class);
-    private static final String NYT_SOURCE = "NEW_YORK_TIMES";
     private static final String NYT_IDENTITY_LOCK_PREFIX = "findmybook:nyt-book-identity:";
 
     private final JdbcTemplate jdbcTemplate;
