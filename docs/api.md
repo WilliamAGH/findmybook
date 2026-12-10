@@ -204,7 +204,7 @@
 - Later offsets slice that same snapshot, so totals and ordering remain stable for the snapshot's two-minute TTL even when realtime persistence changes Postgres.
 - The snapshot loads one bounded candidate universe before slicing pages: Postgres and Open Library may contribute up to 200 candidates. Explicit title-and-author or author matches can resolve relevance queries from Postgres; title-only queries consult the primary provider to disambiguate works with different authors. A direct primary match skips Google; otherwise Google secondary supplementation is limited to one 40-result provider page. Open Library stops after a short page instead of requesting past exhaustion. Necessary provider failures fail the search rather than caching incomplete results.
 - Realtime notifications publish the completed snapshot; they do not start another provider search or reorder the browser's relevance results.
-- Physical Open Library exchanges share one bounded admission worker and the existing one-exchange-per-two-seconds quota. Up to 32 exchanges can wait before quota reservation, rather than competing for the next period. Cancelled provider subscriptions do not dispatch queued exchanges; an active permit wait finishes before the next reservation. Shared snapshots keep their existing load lifecycle. Overload and provider failures remain explicit.
+- Physical Open Library exchanges share one bounded admission worker and the existing one-exchange-per-two-seconds quota. Up to 32 exchanges can wait before quota reservation, rather than competing for the next period. Cancelled provider subscriptions do not dispatch queued exchanges; an active permit wait finishes before the next reservation. Work-detail and ISBN-edition lookups spend one 3-second budget on admission plus the exchange: a lookup still queued when it expires is a local shed, logged as one warning without a stack trace while the parsed search book is kept, and only a slow Open Library response after admission is reported as a provider failure. Shared snapshots keep their existing load lifecycle. Overload and provider failures remain explicit.
 - Cold snapshot admission allows at most four concurrent loads and thirty new query snapshots per minute; excess unique-query bursts return HTTP `429` instead of consuming unbounded database or provider capacity.
 - Web UI caches up to six prefetched pages in-memory.
 
@@ -223,6 +223,7 @@
       `published_date` (ISO-8601 date or null).
   - Side effect:
     - Each request appends a `page_view_events` row with `page_key = "homepage"`.
+  - `popularBooks` reads a ranking the server recomputes for every window at startup and every 15 minutes, so it can trail live views by up to 15 minutes. A request aggregates view events itself only when its window has no ranking yet or the ranking is over an hour old because refreshes keep failing.
   - Home payload enforces cover-bearing cards only:
     - Placeholder/null-equivalent cover values are excluded.
     - Grayscale covers are excluded.

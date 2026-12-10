@@ -200,10 +200,6 @@ public class BookDetailPageController extends SpaShellController {
         return StringUtils.hasText(book.getSlug()) ? book.getSlug() : book.getId();
     }
 
-    private ResponseEntity<Void> redirectTo(UriComponentsBuilder redirectBuilder) {
-        return redirectTo(redirectBuilder, Map.of());
-    }
-
     private ResponseEntity<Void> redirectTo(UriComponentsBuilder redirectBuilder,
                                             Map<String, String> redirectVariables) {
         return ResponseEntity.status(HttpStatus.SEE_OTHER)

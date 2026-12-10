@@ -56,6 +56,8 @@ public class OpenLibraryBookDataService {
     private static final int DEFAULT_SEARCH_LIMIT = 40;
     private static final int OPEN_LIBRARY_PAGE_SIZE = 100;
     private static final int WORK_DETAILS_MAX_ENRICHMENTS = 2;
+    /** Longest an optional enrichment lookup waits for the shared request budget before it is shed. */
+    private static final Duration LOOKUP_ADMISSION_WAIT = Duration.ofSeconds(3);
     private static final Duration WORK_DETAILS_TIMEOUT = Duration.ofSeconds(3);
     private static final Duration ISBN_EDITION_DETAILS_TIMEOUT = Duration.ofSeconds(3);
     private static final String SEARCH_FIELDS =
@@ -267,9 +269,25 @@ public class OpenLibraryBookDataService {
     }
 
     private Mono<JsonNode> exchangeOpenLibraryJson(WebClient.RequestHeadersSpec<?> request) {
+        return admitExchange().flatMap(permitted -> permitted ? retrieveJson(request) : localDenial());
+    }
+
+    /**
+     * Bounds the admission wait and the HTTP exchange separately. A lookup still queued after
+     * {@link #LOOKUP_ADMISSION_WAIT} is a local capacity shed ({@link RequestNotPermitted}); once admitted,
+     * the exchange gets its own full {@code responseTimeout}, so a {@link java.util.concurrent.TimeoutException}
+     * means OpenLibrary itself was slow, never that the lookup waited behind other requests.
+     */
+    private Mono<JsonNode> exchangeOpenLibraryJson(WebClient.RequestHeadersSpec<?> request, Duration responseTimeout) {
+        return admitExchange()
+            .timeout(LOOKUP_ADMISSION_WAIT, localDenial())
+            .flatMap(permitted -> permitted ? retrieveJson(request).timeout(responseTimeout) : localDenial());
+    }
+
+    private Mono<Boolean> admitExchange() {
         // A cancelled waiter must finish its reservation before the worker admits the next one.
         // Interrupting it would leave a future permit reserved and make the next caller fail.
-        return Mono.<Boolean>create(sink -> {
+        return Mono.create(sink -> {
             AtomicBoolean cancelled = new AtomicBoolean();
             sink.onCancel(() -> cancelled.set(true));
             admissionScheduler.schedule(() -> {
@@ -277,10 +295,15 @@ public class OpenLibraryBookDataService {
                     sink.success(requestRateLimiter.acquirePermission());
                 }
             });
-        })
-            .flatMap(permitted -> permitted
-                ? request.retrieve().bodyToMono(JsonNode.class)
-                : Mono.error(RequestNotPermitted.createRequestNotPermitted(requestRateLimiter)));
+        });
+    }
+
+    private static Mono<JsonNode> retrieveJson(WebClient.RequestHeadersSpec<?> request) {
+        return request.retrieve().bodyToMono(JsonNode.class);
+    }
+
+    private <T> Mono<T> localDenial() {
+        return Mono.error(() -> RequestNotPermitted.createRequestNotPermitted(requestRateLimiter));
     }
 
     @PreDestroy
@@ -381,8 +404,7 @@ public class OpenLibraryBookDataService {
                 .queryParam("bibkeys", bibKey)
                 .queryParam("format", "json")
                 .queryParam("jscmd", "details")
-                .build()))
-            .timeout(ISBN_EDITION_DETAILS_TIMEOUT)
+                .build()), ISBN_EDITION_DETAILS_TIMEOUT)
             .map(responseNode -> mergeIsbnEditionDetails(book, responseNode, bibKey, queryIsbn13Identity))
             .onErrorResume(RequestNotPermitted.class, ignoredDenial -> retainAfterAdmissionDenial(
                 book,
@@ -442,8 +464,7 @@ public class OpenLibraryBookDataService {
         }
 
         return exchangeOpenLibraryJson(webClient.get()
-            .uri(uriBuilder -> uriBuilder.path("/works/{workId}.json").build(book.getId())))
-            .timeout(WORK_DETAILS_TIMEOUT)
+            .uri(uriBuilder -> uriBuilder.path("/works/{workId}.json").build(book.getId())), WORK_DETAILS_TIMEOUT)
             .map(workNode -> mergeWorkDetails(book, workNode))
             .onErrorResume(RequestNotPermitted.class, ignoredDenial -> retainAfterAdmissionDenial(
                 book,
@@ -462,7 +483,7 @@ public class OpenLibraryBookDataService {
     }
 
     private Mono<Book> retainAfterAdmissionDenial(Book book, String requestDescription) {
-        log.info("OpenLibrary {} denied locally; retaining parsed search book", requestDescription);
+        log.warn("OpenLibrary {} denied locally; retaining parsed search book", requestDescription);
         return Mono.just(book);
     }
 

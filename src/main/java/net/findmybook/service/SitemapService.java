@@ -6,7 +6,6 @@ import net.findmybook.repository.SitemapRepository.AuthorRow;
 import net.findmybook.repository.SitemapRepository.AuthorListingMetadata;
 import net.findmybook.repository.SitemapRepository.BookRow;
 import net.findmybook.repository.SitemapRepository.DatasetFingerprint;
-import net.findmybook.repository.SitemapRepository.PageMetadata;
 import net.findmybook.util.PagingUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;

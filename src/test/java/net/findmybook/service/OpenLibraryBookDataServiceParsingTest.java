@@ -241,6 +241,44 @@ class OpenLibraryBookDataServiceParsingTest {
     }
 
     @Test
+    @DisplayName("work details queued past the admission wait are shed locally, not logged as OpenLibrary timeouts")
+    void should_ShedQueuedWorkDetailsWithoutStack_When_ConcurrentSearchesOutlastAdmissionWait() {
+        int concurrentSearches = 10;
+        OpenLibraryBookDataService service = openLibraryBookDataService(
+            WebClient.builder().exchangeFunction(request -> {
+                String requestPath = request.url().getPath();
+                if ("/search.json".equals(requestPath)) {
+                    String workKey = request.url().getQuery().replaceAll(".*q=search-(\\d+).*", "OL$1W");
+                    return jsonResponse("{\"docs\":[{\"key\":\"/works/" + workKey + "\",\"title\":\"Queued Book\"}]}");
+                }
+                return jsonResponse("{\"description\":\"Complete work description.\"}");
+            }),
+            rateLimiterRegistry(1, Duration.ofMillis(500), Duration.ofMillis(500))
+        );
+        Logger logger = (Logger) LoggerFactory.getLogger(OpenLibraryBookDataService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+
+        try {
+            StepVerifier.create(Flux.range(0, concurrentSearches)
+                    .flatMap(index -> service.queryBooksByEverything("search-" + index, null, 0, 1), concurrentSearches))
+                .expectNextCount(concurrentSearches)
+                .expectComplete()
+                .verify(Duration.ofSeconds(20));
+
+            assertThat(appender.list)
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .noneMatch(message -> message.contains("work detail lookup failed"))
+                .anyMatch(message -> message.contains("work detail lookup for") && message.contains("denied locally"));
+            assertThat(appender.list).allSatisfy(event -> assertThat(event.getThrowableProxy()).isNull());
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+    }
+
+    @Test
     @DisplayName("paged fallback logs one bounded warning without a throwable stack")
     void searchBooksFallback_logsOneBoundedWarning() {
         OpenLibraryBookDataService service = openLibraryBookDataService();

@@ -38,7 +38,6 @@ public class PublicPagePayloadUseCase {
     private static final int MAX_BESTSELLERS = 8;
     private static final int MAX_RECENT_BOOKS = 8;
     private static final int DEFAULT_POPULAR_BOOKS = 8;
-    private static final int MAX_POPULAR_BOOKS = 24;
 
     /**
      * Over-fetch multiplier applied to each homepage section's data-source query.
@@ -47,6 +46,7 @@ public class PublicPagePayloadUseCase {
      * coverless books that get removed by {@link #retainRenderableCovers}.
      */
     private static final int OVERFETCH_MULTIPLIER = 3;
+    private static final int MAX_POPULAR_BOOKS = HomePageSectionsService.POPULAR_RANKING_CAPACITY / OVERFETCH_MULTIPLIER;
 
     private static final int DEFAULT_CATEGORY_FACET_LIMIT = 24;
     private static final int MAX_CATEGORY_FACET_LIMIT = 200;

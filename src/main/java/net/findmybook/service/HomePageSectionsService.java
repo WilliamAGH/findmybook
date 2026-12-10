@@ -1,5 +1,7 @@
 package net.findmybook.service;
 
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.LoadingCache;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -30,6 +32,18 @@ import org.slf4j.LoggerFactory;
 public class HomePageSectionsService {
     private static final Logger log = LoggerFactory.getLogger(HomePageSectionsService.class);
 
+    /** Most ranked popular books any homepage request can use; request limits derive from it. */
+    public static final int POPULAR_RANKING_CAPACITY = 72;
+
+    /**
+     * Oldest ranking a request may read. The warmup replaces rankings far more often, so an
+     * entry this old means refreshes are failing and the next request recomputes it loudly.
+     */
+    private static final Duration POPULAR_RANKING_MAX_AGE = Duration.ofHours(1);
+
+    private final LoadingCache<RecentBookViewRepository.ViewWindow, List<RecentBookViewRepository.BookViewAggregate>>
+        popularRankings;
+
     private final RecentlyViewedService recentlyViewedService;
     private final RecentBookViewRepository recentBookViewRepository;
     private final NewYorkTimesService newYorkTimesService;
@@ -59,6 +73,9 @@ public class HomePageSectionsService {
         this.bookSearchService = bookSearchService;
         this.bookIdentifierResolver = bookIdentifierResolver;
         this.bookDataOrchestrator = bookDataOrchestrator;
+        this.popularRankings = Caffeine.newBuilder()
+            .expireAfterWrite(POPULAR_RANKING_MAX_AGE)
+            .build(this::fetchPopularRanking);
     }
 
     /**
@@ -102,23 +119,57 @@ public class HomePageSectionsService {
             if (viewWindow == null || maxPopularBooks <= 0) {
                 return List.<BookCard>of();
             }
-            if (recentBookViewRepository == null || !recentBookViewRepository.isEnabled()) {
+            if (!recentBookViewRepository.isEnabled()) {
                 log.debug("Recent book view repository disabled; returning empty popular books");
                 return List.<BookCard>of();
             }
-            List<RecentBookViewRepository.BookViewAggregate> aggregates =
-                recentBookViewRepository.fetchMostViewedBooks(viewWindow, maxPopularBooks);
-            if (aggregates.isEmpty()) {
-                return List.<BookCard>of();
-            }
-            List<String> rankedBookIds = aggregates.stream()
+            List<String> rankedBookIds = popularRankings.get(viewWindow).stream()
                 .map(RecentBookViewRepository.BookViewAggregate::bookId)
                 .filter(StringUtils::hasText)
                 .distinct()
+                .limit(maxPopularBooks)
                 .toList();
+            if (rankedBookIds.isEmpty()) {
+                return List.<BookCard>of();
+            }
             return loadCardsByRankedIdentifiers(rankedBookIds);
         })
             .subscribeOn(Schedulers.boundedElastic());
+    }
+
+    /**
+     * Recomputes the popular-book ranking for every view window.
+     *
+     * <p>Each ranking aggregates every view event in its window, which takes hundreds of
+     * milliseconds warm and several seconds cold, so the scheduled warmup runs it instead
+     * of homepage requests. Each window refreshes independently; a failed window keeps its
+     * previous ranking until it expires, and the failures are rethrown once every window
+     * has been attempted.</p>
+     */
+    public void refreshPopularRankings() {
+        if (!recentBookViewRepository.isEnabled()) {
+            return;
+        }
+        IllegalStateException refreshFailure = null;
+        for (RecentBookViewRepository.ViewWindow viewWindow : RecentBookViewRepository.ViewWindow.values()) {
+            try {
+                popularRankings.put(viewWindow, fetchPopularRanking(viewWindow));
+            } catch (IllegalStateException windowFailure) {
+                if (refreshFailure == null) {
+                    refreshFailure = new IllegalStateException("Popular ranking refresh failed", windowFailure);
+                } else {
+                    refreshFailure.addSuppressed(windowFailure);
+                }
+            }
+        }
+        if (refreshFailure != null) {
+            throw refreshFailure;
+        }
+    }
+
+    private List<RecentBookViewRepository.BookViewAggregate> fetchPopularRanking(
+        RecentBookViewRepository.ViewWindow viewWindow) {
+        return recentBookViewRepository.fetchMostViewedBooks(viewWindow, POPULAR_RANKING_CAPACITY);
     }
 
     private List<BookCard> loadCardsByRankedIdentifiers(List<String> rankedBookIds) {
