@@ -304,6 +304,7 @@
   - Endpoint: `GET https://openlibrary.org/search.json`
   - Required/important params: `q`, `mode=everything`, `offset` or `page`, `limit`, `fields`; optional `sort` facet when provider sorting is requested
   - Pagination basis: `offset` is zero-based; `page` is one-based.
+  - Access: findmybook calls Open Library anonymously, within its one-request-per-second anonymous limit. It never sends a contact email or asks Open Library for a higher limit; the owner ruled that out permanently on 2026-12-09.
   - Notes: backend search uses OpenLibrary web-style query semantics (`q` + `mode=everything`) with explicit fields (`key,title,author_name,isbn,cover_i,first_publish_year,number_of_pages_median,subject,publisher,language,first_sentence`); `orderBy=newest` maps to Open Library `sort=new`, while unsupported provider sort facets are handled by backend re-sorting.
 - **Open Library Books API**
   - Endpoint: `GET https://openlibrary.org/api/books`
