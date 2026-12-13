@@ -25,6 +25,7 @@
 - [BE1e] Use constructor injection only; do not use field injection.
 - [BE1f] Annotate read-only service operations with `@Transactional(readOnly = true)` when transaction scopes apply.
 - [TYP0d] Use `Optional<T>` for nullable returns only; do not accept `Optional` parameters.
+- [NAM1] Do not use `I`-prefix interface names or `*Impl` class suffixes, and use `UPPER_SNAKE_CASE` in constants files.
 - [DOC1a] Add Javadocs on public classes, interfaces, enums, and public methods explaining why the code exists and what contract it fulfills.
 
 ## Database & API [DB1] & [API1]
@@ -53,7 +54,7 @@
 - [TST1b] Write unit tests in Arrange-Act-Assert structure using `should_ExpectedBehavior_When_StateUnderTest` naming.
 - [TST1c] Mirror source packages under `src/test/java/net/findmybook/...`.
 - [TST1d] Store fixtures under `src/test/resources/fixtures/` and mock responses under `src/test/resources/mock-responses/`.
-- [VER1a] Backend compile/test: `./gradlew test` (or targeted `--tests` tasks for scoped changes; `make test` or `./gradlew clean test` for full clean runs).
+- [VER1a] Backend compile/test: `make test` or `./gradlew test` (targeted runs via `./gradlew test --tests ClassName` or `make test TEST_ARGS='--tests ClassName'`).
 - [VER1b] Local runtime verification: `SPRING_PROFILES_ACTIVE=dev SERVER_PORT=8095 ./gradlew bootRun`.
 - [VER1c] Frontend checks: `pnpm --dir frontend run build:css`, plus `dev`, `test`, `check`, `build`, and `validate` scripts under `frontend/`.
 - [VER1e] Verify both desktop and mobile rendering paths for UI changes.
