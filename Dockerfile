@@ -76,7 +76,8 @@ ARG SOURCE_REVISION
 LABEL org.opencontainers.image.revision=${SOURCE_REVISION}
 WORKDIR /app
 ENV SERVER_PORT=8095
-ENV JAVA_TOOL_OPTIONS="--enable-preview -XX:MaxRAMPercentage=75.0 -Dio.netty.noUnsafe=true"
+ENV MALLOC_ARENA_MAX=2
+ENV JAVA_TOOL_OPTIONS="--enable-preview -XX:MaxRAMPercentage=55.0 -XX:MaxDirectMemorySize=128m -XX:ReservedCodeCacheSize=128m -XX:G1PeriodicGCInterval=60000 -Dio.netty.noUnsafe=true"
 ENV MANAGEMENT_ENDPOINT_HEALTH_PROBES_ADD_ADDITIONAL_PATHS=true
 EXPOSE 8095
 
