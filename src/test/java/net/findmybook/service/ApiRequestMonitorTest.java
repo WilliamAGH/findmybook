@@ -385,7 +385,7 @@ public class ApiRequestMonitorTest {
     }
 
     @Test
-    void should_LogAuthenticatedCircuitTransitionAtError_When_AuthenticatedQuotaIsExhausted() {
+    void should_LogAuthenticatedCircuitTransitionAtWarn_When_AuthenticatedQuotaIsExhausted() {
         ApiCircuitBreakerService circuitBreakerService = new ApiCircuitBreakerService();
         Logger circuitBreakerLogger = (Logger) LoggerFactory.getLogger(ApiCircuitBreakerService.class);
         ListAppender<ILoggingEvent> logEvents = new ListAppender<>();
@@ -400,7 +400,10 @@ public class ApiRequestMonitorTest {
                     .toList();
 
             assertEquals(1, circuitOpenEvents.size());
-            assertEquals(Level.ERROR, circuitOpenEvents.getFirst().getLevel());
+            assertEquals(Level.WARN, circuitOpenEvents.getFirst().getLevel());
+            assertEquals(0, logEvents.list.stream()
+                    .filter(event -> event.getLevel() == Level.ERROR)
+                    .count());
         } finally {
             circuitBreakerLogger.detachAppender(logEvents);
             logEvents.stop();

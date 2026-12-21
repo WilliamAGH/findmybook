@@ -1,5 +1,6 @@
 package net.findmybook.service;
 
+import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import net.findmybook.mapper.GoogleBooksMapper;
 import net.findmybook.model.Book;
 import net.findmybook.model.image.CoverImageSource;
@@ -191,7 +192,18 @@ public class SearchPaginationService {
                         combined.addAll(primaryCandidates);
                         combined.addAll(secondaryCandidates);
                         return mergeFallbackResults(combined, currentPage, window, request);
-                    });
+                    })
+                    .onErrorResume(
+                        ex -> !(ex instanceof RequestNotPermitted),
+                        ex -> {
+                            log.warn(
+                                "Google Books search supplement failed for query '{}'; returning catalog and primary fallback results: {}",
+                                request.query(),
+                                ex.getMessage()
+                            );
+                            return Mono.just(mergeFallbackResults(primaryCandidates, currentPage, window, request));
+                        }
+                    );
             });
     }
 

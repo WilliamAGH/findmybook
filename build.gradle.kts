@@ -78,6 +78,8 @@ extra["resilience4jVersion"] = "2.3.0"
 extra["jackson-bom.version"] = "3.1.8"
 // Fix CVE-2026-110879 in transitive Jackson 2 dependencies.
 extra["jackson-2-bom.version"] = "2.22.4"
+extra["httpclient5.version"] = "5.6.3"
+extra["httpcore5.version"] = "5.4.3"
 
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-actuator")
@@ -99,10 +101,10 @@ dependencies {
     implementation("com.openai:openai-java:4.16.1")
 
     implementation("commons-io:commons-io:2.18.0")
-    implementation("com.google.guava:guava:33.4.0-jre")
+    implementation("com.google.guava:guava:33.7.2-jre")
     implementation("software.amazon.awssdk:s3:2.29.35")
     implementation("me.paulschwarz:spring-dotenv:5.1.0")
-    implementation("org.springframework.retry:spring-retry:2.0.12")
+    implementation("org.springframework.retry:spring-retry:2.0.13")
 
     implementation("io.github.resilience4j:resilience4j-spring-boot3:${property("resilience4jVersion")}")
     implementation("io.github.resilience4j:resilience4j-bulkhead:${property("resilience4jVersion")}")
@@ -110,7 +112,7 @@ dependencies {
     implementation("io.github.resilience4j:resilience4j-reactor:${property("resilience4jVersion")}")
 
     implementation("com.google.errorprone:error_prone_annotations:2.36.0")
-    implementation("org.jsoup:jsoup:1.22.1")
+    implementation("org.jsoup:jsoup:1.23.2")
     implementation("com.vladsch.flexmark:flexmark:0.64.8")
     implementation("com.vladsch.flexmark:flexmark-ext-autolink:0.64.8")
     implementation("com.vladsch.flexmark:flexmark-ext-gfm-strikethrough:0.64.8")
