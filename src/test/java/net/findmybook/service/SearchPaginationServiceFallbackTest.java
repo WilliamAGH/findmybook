@@ -493,4 +493,62 @@ class SearchPaginationServiceFallbackTest extends AbstractSearchPaginationServic
                 false
             );
     }
+
+    @Test
+    @DisplayName("search() returns Open Library and catalog results when both Google Books circuits are open")
+    void should_DegradeGracefully_When_GoogleCircuitsAreOpen() {
+        Book openLibraryOnly = buildOpenLibraryCandidate("OL-PRIMARY-OPEN", "Dune Messiah");
+
+        when(bookSearchService.searchBooks("frank herbert", SearchPaginationService.SEARCH_SNAPSHOT_WINDOW_CAP))
+            .thenReturn(List.of());
+        when(openLibraryBookDataService.queryBooksByEverything(
+            eq("frank herbert"), anyString(), eq(0), eq(SearchPaginationService.SEARCH_SNAPSHOT_WINDOW_CAP)))
+            .thenReturn(Flux.just(openLibraryOnly));
+        when(googleApiFetcher.isApiKeyAvailable()).thenReturn(true);
+        when(googleApiFetcher.isGoogleFallbackEnabled()).thenReturn(true);
+        when(googleApiFetcher.isFallbackAllowed()).thenReturn(false);
+        when(googleApiFetcher.streamSearchItems(
+            "frank herbert", SearchPaginationService.GOOGLE_SNAPSHOT_SUPPLEMENT_CAP, "relevance", null, true))
+            .thenReturn(Flux.error(new net.findmybook.domain.book.BookDescriptionEnrichmentException(
+                "Circuit breaker OPEN for authenticated Google Books search")));
+
+        SearchPaginationService fallbackService = fallbackEnabledService();
+        SearchPaginationService.SearchPage page = fallbackService
+            .search(searchRequest("frank herbert", 0, 12, "relevance"))
+            .block();
+
+        assertThat(page).isNotNull();
+        assertThat(page.totalUnique()).isEqualTo(1);
+        assertThat(page.pageItems()).extracting(Book::getId).containsExactly("OL-PRIMARY-OPEN");
+    }
+
+    @Test
+    @DisplayName("search() returns catalog and Open Library results when authenticated and unauthenticated Google calls fail")
+    void should_DegradeGracefully_When_AllGoogleSearchTiersFailUpstream() {
+        Book openLibraryOnly = buildOpenLibraryCandidate("OL-PRIMARY-429", "Children of Dune");
+
+        when(bookSearchService.searchBooks("frank herbert", SearchPaginationService.SEARCH_SNAPSHOT_WINDOW_CAP))
+            .thenReturn(List.of());
+        when(openLibraryBookDataService.queryBooksByEverything(
+            eq("frank herbert"), anyString(), eq(0), eq(SearchPaginationService.SEARCH_SNAPSHOT_WINDOW_CAP)))
+            .thenReturn(Flux.just(openLibraryOnly));
+        when(googleApiFetcher.isApiKeyAvailable()).thenReturn(true);
+        when(googleApiFetcher.isGoogleFallbackEnabled()).thenReturn(true);
+        when(googleApiFetcher.isFallbackAllowed()).thenReturn(true);
+        when(googleApiFetcher.streamSearchItems(
+            "frank herbert", SearchPaginationService.GOOGLE_SNAPSHOT_SUPPLEMENT_CAP, "relevance", null, true))
+            .thenReturn(Flux.error(new IllegalStateException("Google API search failed: 429 Too Many Requests")));
+        when(googleApiFetcher.streamSearchItems(
+            "frank herbert", SearchPaginationService.GOOGLE_SNAPSHOT_SUPPLEMENT_CAP, "relevance", null, false))
+            .thenReturn(Flux.error(new IllegalStateException("Google API fallback failed: 429 Too Many Requests")));
+
+        SearchPaginationService fallbackService = fallbackEnabledService();
+        SearchPaginationService.SearchPage page = fallbackService
+            .search(searchRequest("frank herbert", 0, 12, "relevance"))
+            .block();
+
+        assertThat(page).isNotNull();
+        assertThat(page.totalUnique()).isEqualTo(1);
+        assertThat(page.pageItems()).extracting(Book::getId).containsExactly("OL-PRIMARY-429");
+    }
 }

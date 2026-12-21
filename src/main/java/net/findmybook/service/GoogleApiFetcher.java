@@ -17,6 +17,7 @@ import net.findmybook.util.ApplicationConstants;
 import net.findmybook.domain.book.BookDescriptionEnrichmentException;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -29,8 +30,12 @@ import reactor.util.retry.Retry;
 import reactor.netty.http.client.PrematureCloseException;
 
 import java.io.IOException;
-import java.util.Optional;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -168,6 +173,8 @@ public class GoogleApiFetcher {
                     }
                     if (authenticated) {
                         circuitBreakerService.recordSuccess();
+                    } else {
+                        circuitBreakerService.recordFallbackSuccess();
                     }
                 })
                 .map(responseEntity -> responseEntity != null ? responseEntity.getBody() : null)
@@ -179,18 +186,23 @@ public class GoogleApiFetcher {
                         return new IllegalStateException("Google API connection closed early for " + url, e);
                     }
                     if (e instanceof WebClientResponseException wcre) {
-                        LoggingUtils.error(log, wcre,
-                                "Error fetching from Google API after retries: HTTP Status {}, Body: {}",
-                                wcre.getStatusCode(), wcre.getResponseBodyAsString());
-                        if (authenticated) {
-                            if (wcre.getStatusCode().value() == HttpStatus.TOO_MANY_REQUESTS.value()) {
-                                circuitBreakerService.recordRateLimitFailure();
+                        boolean rateLimited = wcre.getStatusCode().value() == HttpStatus.TOO_MANY_REQUESTS.value();
+                        if (rateLimited) {
+                            LoggingUtils.warn(log, wcre,
+                                    "Rate limited fetching from Google API: HTTP Status {}, Body: {}",
+                                    wcre.getStatusCode(), wcre.getResponseBodyAsString());
+                            Duration retryAfter = parseRetryAfter(wcre.getHeaders());
+                            if (authenticated) {
+                                circuitBreakerService.recordRateLimitFailure(retryAfter);
                             } else {
-                                circuitBreakerService.recordGeneralFailure();
+                                circuitBreakerService.recordFallbackRateLimitFailure(retryAfter);
                             }
                         } else {
-                            if (wcre.getStatusCode().value() == HttpStatus.TOO_MANY_REQUESTS.value()) {
-                                circuitBreakerService.recordFallbackRateLimitFailure();
+                            LoggingUtils.error(log, wcre,
+                                    "Error fetching from Google API after retries: HTTP Status {}, Body: {}",
+                                    wcre.getStatusCode(), wcre.getResponseBodyAsString());
+                            if (authenticated) {
+                                circuitBreakerService.recordGeneralFailure();
                             } else {
                                 circuitBreakerService.recordFallbackGeneralFailure();
                             }
@@ -289,7 +301,7 @@ public class GoogleApiFetcher {
             return Flux.empty();
         }
         if (!authenticated && !circuitBreakerService.isFallbackAllowed()) {
-            log.info("Fallback circuit is OPEN - skipping unauthenticated stream for query '{}'", query);
+            log.debug("Fallback circuit is OPEN - skipping unauthenticated stream for query '{}'", query);
             return Flux.error(new BookDescriptionEnrichmentException("Fallback circuit OPEN for unauthenticated Google Books search"));
         }
 
@@ -419,6 +431,8 @@ public class GoogleApiFetcher {
                     }
                     if (authenticated) {
                         circuitBreakerService.recordSuccess();
+                    } else {
+                        circuitBreakerService.recordFallbackSuccess();
                     }
                 })
                 .map(responseEntity -> responseEntity != null ? responseEntity.getBody() : null)
@@ -431,16 +445,19 @@ public class GoogleApiFetcher {
                         );
                     }
                     if (e instanceof WebClientResponseException wcre) {
-                        // Record circuit breaker failure for authenticated calls
+                        Duration retryAfter = wcre.getStatusCode().value() == HttpStatus.TOO_MANY_REQUESTS.value()
+                            ? parseRetryAfter(wcre.getHeaders())
+                            : null;
+                        // Record circuit breaker failure for authenticated and unauthenticated calls
                         if (authenticated) {
                             if (wcre.getStatusCode().value() == HttpStatus.TOO_MANY_REQUESTS.value()) {
-                                circuitBreakerService.recordRateLimitFailure();
+                                circuitBreakerService.recordRateLimitFailure(retryAfter);
                             } else {
                                 circuitBreakerService.recordGeneralFailure();
                             }
                         } else {
                             if (wcre.getStatusCode().value() == HttpStatus.TOO_MANY_REQUESTS.value()) {
-                                circuitBreakerService.recordFallbackRateLimitFailure();
+                                circuitBreakerService.recordFallbackRateLimitFailure(retryAfter);
                             } else {
                                 circuitBreakerService.recordFallbackGeneralFailure();
                             }
@@ -458,6 +475,33 @@ public class GoogleApiFetcher {
                         e
                     );
                 });
+    }
+
+    /**
+     * Parses an HTTP {@code Retry-After} header (delta-seconds or RFC-1123 HTTP-date) into a positive duration.
+     */
+    static Duration parseRetryAfter(HttpHeaders headers) {
+        if (headers == null) {
+            return null;
+        }
+        String raw = headers.getFirst(HttpHeaders.RETRY_AFTER);
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        try {
+            long seconds = Long.parseLong(trimmed);
+            return seconds > 0 ? Duration.ofSeconds(seconds) : null;
+        } catch (NumberFormatException ignored) {
+            // Fall through to HTTP-date parsing.
+        }
+        try {
+            Instant retryInstant = ZonedDateTime.parse(trimmed, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
+            Duration delay = Duration.between(Instant.now(), retryInstant);
+            return delay.isPositive() ? delay : null;
+        } catch (DateTimeParseException ignored) {
+            return null;
+        }
     }
 
     /**
