@@ -1,5 +1,6 @@
 package net.findmybook.service;
 
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import net.findmybook.dto.BookAggregate;
 import net.findmybook.model.Book;
@@ -7,6 +8,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
 
+import java.net.ConnectException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -550,5 +552,76 @@ class SearchPaginationServiceFallbackTest extends AbstractSearchPaginationServic
         assertThat(page).isNotNull();
         assertThat(page.totalUnique()).isEqualTo(1);
         assertThat(page.pageItems()).extracting(Book::getId).containsExactly("OL-PRIMARY-429");
+    }
+
+    @Test
+    @DisplayName("search() falls through to Google supplement when Open Library fails upstream")
+    void should_FallThroughToGoogleSupplement_When_OpenLibraryFallbackFailsUpstream() {
+        when(bookSearchService.searchBooks("octavia butler", SearchPaginationService.SEARCH_SNAPSHOT_WINDOW_CAP))
+            .thenReturn(List.of());
+        when(openLibraryBookDataService.queryBooksByEverything(
+            eq("octavia butler"), anyString(), eq(0), eq(SearchPaginationService.SEARCH_SNAPSHOT_WINDOW_CAP)))
+            .thenReturn(Flux.error(new IllegalStateException(
+                "OpenLibrary fallback triggered for search 'octavia butler'",
+                new ConnectException("Connection refused")
+            )));
+        when(googleApiFetcher.isApiKeyAvailable()).thenReturn(true);
+        when(googleApiFetcher.isGoogleFallbackEnabled()).thenReturn(true);
+        when(googleApiFetcher.streamSearchItems(
+            "octavia butler", SearchPaginationService.GOOGLE_SNAPSHOT_SUPPLEMENT_CAP, "relevance", null, true))
+            .thenReturn(Flux.just(googleVolumeNode("google-vol-ol-down", "Kindred")));
+        when(googleBooksMapper.map(argThat(node -> "google-vol-ol-down".equals(node.path("id").asString("")))))
+            .thenReturn(googleAggregate("GOOGLE-OL-DOWN", "Kindred", "https://example.test/kindred.jpg"));
+
+        SearchPaginationService fallbackService = fallbackEnabledService();
+        SearchPaginationService.SearchPage page = fallbackService
+            .search(searchRequest("octavia butler", 0, 12, "relevance"))
+            .block();
+
+        assertThat(page).isNotNull();
+        assertThat(page.totalUnique()).isEqualTo(1);
+        assertThat(page.pageItems()).extracting(Book::getId).containsExactly("GOOGLE-OL-DOWN");
+    }
+
+    @Test
+    @DisplayName("search() returns catalog or empty page when both Open Library and Google fallbacks are unavailable")
+    void should_ReturnCatalogOrEmptyPage_When_BothOpenLibraryAndGoogleFallbacksAreUnavailable() {
+        when(bookSearchService.searchBooks("ursula le guin", SearchPaginationService.SEARCH_SNAPSHOT_WINDOW_CAP))
+            .thenReturn(List.of());
+        when(openLibraryBookDataService.queryBooksByEverything(
+            eq("ursula le guin"), anyString(), eq(0), eq(SearchPaginationService.SEARCH_SNAPSHOT_WINDOW_CAP)))
+            .thenReturn(Flux.error(mock(CallNotPermittedException.class)));
+        when(googleApiFetcher.isApiKeyAvailable()).thenReturn(true);
+        when(googleApiFetcher.isGoogleFallbackEnabled()).thenReturn(true);
+        when(googleApiFetcher.isFallbackAllowed()).thenReturn(false);
+        when(googleApiFetcher.streamSearchItems(
+            "ursula le guin", SearchPaginationService.GOOGLE_SNAPSHOT_SUPPLEMENT_CAP, "relevance", null, true))
+            .thenReturn(Flux.error(new net.findmybook.domain.book.BookDescriptionEnrichmentException(
+                "Circuit breaker OPEN for authenticated Google Books search")));
+
+        SearchPaginationService fallbackService = fallbackEnabledService();
+        SearchPaginationService.SearchPage page = fallbackService
+            .search(searchRequest("ursula le guin", 0, 12, "relevance"))
+            .block();
+
+        assertThat(page).isNotNull();
+        assertThat(page.totalUnique()).isZero();
+        assertThat(page.pageItems()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("search() should expose local Open Library admission denial instead of swallowing it")
+    void should_ExposeAdmissionDenial_When_OpenLibraryPrimaryIsLocallyRateLimited() {
+        when(bookSearchService.searchBooks("fallback", SearchPaginationService.SEARCH_SNAPSHOT_WINDOW_CAP))
+            .thenReturn(List.of());
+        when(openLibraryBookDataService.queryBooksByEverything(
+            eq("fallback"), anyString(), eq(0), eq(SearchPaginationService.SEARCH_SNAPSHOT_WINDOW_CAP)))
+            .thenReturn(Flux.error(mock(RequestNotPermitted.class)));
+
+        SearchPaginationService fallbackService = fallbackEnabledService();
+        assertThatThrownBy(() -> fallbackService
+            .search(searchRequest("fallback", 0, 12, "relevance"))
+            .block())
+            .isInstanceOf(RequestNotPermitted.class);
     }
 }

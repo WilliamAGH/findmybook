@@ -1,6 +1,5 @@
 package net.findmybook.service;
 
-import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import net.findmybook.mapper.GoogleBooksMapper;
 import net.findmybook.model.Book;
 import net.findmybook.model.image.CoverImageSource;
@@ -171,6 +170,17 @@ public class SearchPaginationService {
 
         // Always hydrate from offset 0 to keep merged sorting/slicing deterministic for later pages.
         return streamOpenLibraryCandidates(request, 0, requestedWindow)
+            .onErrorResume(
+                ex -> !SearchExternalProviderUtils.isLocalAdmissionDenied(ex),
+                ex -> {
+                    log.warn(
+                        "Open Library search fallback unavailable for query '{}'; continuing with catalog and secondary providers: {}",
+                        request.query(),
+                        ex.getMessage()
+                    );
+                    return Flux.empty();
+                }
+            )
             .collectList()
             .flatMap(primaryCandidates -> {
                 int googleSupplementLimit = googleSupplementLimit(
@@ -194,7 +204,7 @@ public class SearchPaginationService {
                         return mergeFallbackResults(combined, currentPage, window, request);
                     })
                     .onErrorResume(
-                        ex -> !(ex instanceof RequestNotPermitted),
+                        ex -> !SearchExternalProviderUtils.isLocalAdmissionDenied(ex),
                         ex -> {
                             log.warn(
                                 "Google Books search supplement failed for query '{}'; returning catalog and primary fallback results: {}",
