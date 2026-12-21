@@ -12,8 +12,8 @@
         </encoder>
     </appender>
 
-    <!-- File appender (enabled via spring profile) -->
-    <springProfile name="dev,local">
+    <!-- File appender (enabled via spring profile unless stdout-only is active) -->
+    <springProfile name="(dev | local) &amp; !stdout-only">
         <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
             <file>logs/spring.log</file>
             <encoder>
@@ -61,8 +61,8 @@
         <appender-ref ref="CONSOLE" />
     </root>
 
-    <!-- Application-specific loggers when running locally -->
-    <springProfile name="dev,local">
+    <!-- Application-specific loggers when running locally without stdout-only -->
+    <springProfile name="(dev | local) &amp; !stdout-only">
         <root level="INFO">
             <appender-ref ref="CONSOLE" />
             <appender-ref ref="FILE" />
