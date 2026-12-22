@@ -13,76 +13,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
+  deploy:
     if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
-    name: Build and deploy (${{ github.ref_name }})
+    name: Deploy (${{ github.ref_name }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
-
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
-        with:
-          registry: ${{ secrets.IMAGE_REGISTRY }}
-          username: ${{ secrets.REGISTRY_USERNAME }}
-          password: ${{ secrets.REGISTRY_PASSWORD }}
-
-      - name: Prepare image coordinates
-        id: image
-        env:
-          IMAGE_REGISTRY: ${{ secrets.IMAGE_REGISTRY }}
-        run: |
-          set -euo pipefail
-          image="${IMAGE_REGISTRY}/williamcallahan/findmybook"
-          sha_tag="${image}:${GITHUB_REF_NAME}-${GITHUB_SHA}"
-          branch_tag="${image}:${GITHUB_REF_NAME}"
-          printf '::add-mask::%s\n' "${image}"
-          printf '::add-mask::%s\n' "${sha_tag}"
-          printf '::add-mask::%s\n' "${branch_tag}"
-          {
-            echo "image=${image}"
-            echo "sha_tag=${sha_tag}"
-            echo "branch_tag=${branch_tag}"
-          } >> "${GITHUB_OUTPUT}"
-
-      - name: Build and push linux/amd64 image
-        id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
-        with:
-          context: .
-          file: Dockerfile
-          platforms: linux/amd64
-          push: true
-          provenance: false
-          sbom: false
-          build-args: |
-            SOURCE_REVISION=${{ github.sha }}
-          labels: |
-            org.opencontainers.image.revision=${{ github.sha }}
-          tags: |
-            ${{ steps.image.outputs.sha_tag }}
-            ${{ steps.image.outputs.branch_tag }}
-          cache-from: type=gha,scope=findmybook-linux-amd64
-          cache-to: type=gha,scope=findmybook-linux-amd64,mode=max
-
-      - name: Deploy immutable image to Dokploy
+      - name: Deploy via Dokploy Git source
         env:
           DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
           DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
           CF_ACCESS_DOKPLOY_CLIENT_ID: ${{ secrets.CF_ACCESS_DOKPLOY_CLIENT_ID }}
           CF_ACCESS_DOKPLOY_CLIENT_SECRET: ${{ secrets.CF_ACCESS_DOKPLOY_CLIENT_SECRET }}
           DOKPLOY_APPLICATION_ID: ${{ github.ref_name == 'main' && secrets.DOKPLOY_APPLICATION_ID_PROD || secrets.DOKPLOY_APPLICATION_ID_DEV }}
-          IMAGE_SHA_TAG: ${{ steps.image.outputs.sha_tag }}
-          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
           # Development ingress is access-restricted; Swarm readiness gates rollout.
           HEALTH_URL: ${{ github.ref_name == 'main' && 'https://findmybook.net/readyz' || '' }}
         run: |
           set -euo pipefail
-          : "${IMAGE_DIGEST:?Missing pushed image digest}"
-          image_ref="${IMAGE_SHA_TAG}@${IMAGE_DIGEST}"
-          printf '::add-mask::%s\n' "${image_ref}"
-          bash scripts/deploy-dokploy-image.sh "${image_ref}" "${HEALTH_URL}"
+          bash scripts/deploy-dokploy.sh "${HEALTH_URL}"
