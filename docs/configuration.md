@@ -15,7 +15,7 @@ Key variables in `.env`:
 | `OPENAI_EMBEDDINGS_MODEL` | Canonical embeddings model for vector calculations |
 
 OpenAI-compatible requests use a gateway URL configured via `OPENAI_BASE_URL`
-(see the checked-in `.env.example` placeholder) with `muse-glimmer-1.5-self-hosted` for generation in the
+(see the checked-in `.env.example` placeholder) with `muse-glimmer-1.5` for generation in the
 checked-in `.env.example` defaults. Every request also carries `X-Tier` for queue
 routing and `X-User-ID` in the form `findmybook:<purpose>:<tier>` for gateway
 workload cost attribution, where `<purpose>` is `bookContent`, `bookSeoMetadata`, or
