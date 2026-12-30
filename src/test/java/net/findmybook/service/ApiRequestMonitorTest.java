@@ -129,7 +129,8 @@ public class ApiRequestMonitorTest {
                     .toList();
             assertEquals(1, warnings.size());
             ILoggingEvent warning = warnings.getFirst();
-            assertTrue(warning.getFormattedMessage().contains("[EXTERNAL-API] [GoogleBooks] FAILURE"));
+            assertTrue(warning.getFormattedMessage()
+                .contains("external_api event=failure api=GoogleBooks operation=SEARCH_PAGE"));
             assertNull(warning.getThrowableProxy());
             assertEquals(0, logEvents.list.stream()
                     .filter(event -> event.getLevel() == Level.ERROR)

@@ -1,15 +1,8 @@
 /**
- * Request logging and timing filter for HTTP requests
+ * Request logging and timing filter for HTTP requests.
  *
- * @author William Callahan
- *
- * Features:
- * - Logs incoming HTTP requests with method, URI, and source IP
- * - Measures and logs request processing duration
- * - Records HTTP response status codes
- * - Selectively filters static resource requests to reduce log noise
- * - Special handling for API endpoints for comprehensive API logging
- * - Smart extension-based filtering to focus on important requests
+ * <p>Emits one completion record per non-static request with method, path, status,
+ * duration, and active trace MDC identifiers.
  */
 package net.findmybook;
 
@@ -22,11 +15,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 @Component
 public class RequestLoggingFilter implements Filter {
@@ -36,26 +31,28 @@ public class RequestLoggingFilter implements Filter {
     );
     private static final int HTTP_CLIENT_ERROR_MIN = 400;
     private static final int HTTP_SERVER_ERROR_MIN = 500;
+    private static final int HTTP_INTERNAL_SERVER_ERROR = 500;
+    private static final String MDC_TRACE_ID = "traceId";
+    private static final String MDC_SPAN_ID = "spanId";
+    private static final String MISSING_TRACE_FIELD = "-";
 
     /**
-     * Processes HTTP request through the filter chain with logging
-     * - Logs request details before processing
-     * - Tracks request processing time
-     * - Logs completion status and duration
-     * - Skips logging for common static resource extensions
+     * Processes an HTTP request through the filter chain and logs one completion line.
      *
-     * @param request The incoming servlet request
-     * @param response The servlet response
-     * @param chain The filter processing chain
-     * @throws IOException If an I/O error occurs during request processing
-     * @throws ServletException If a servlet error occurs during processing
+     * <p>Non-API static asset requests are passed through without logging. Failures emit
+     * a single error record with status 500 before rethrowing.
+     *
+     * @param request the incoming servlet request
+     * @param response the servlet response
+     * @param chain the filter processing chain
+     * @throws IOException if an I/O error occurs during request processing
+     * @throws ServletException if a servlet error occurs during processing
      */
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
             throws IOException, ServletException {
         HttpServletRequest req = (HttpServletRequest) request;
         String uri = req.getRequestURI();
-        // Determine extension
         String ext = "";
         int dotIdx = uri.lastIndexOf('.');
         if (dotIdx > 0 && dotIdx < uri.length() - 1) {
@@ -66,30 +63,48 @@ public class RequestLoggingFilter implements Filter {
             chain.doFilter(request, response);
             return;
         }
-        long startTime = System.currentTimeMillis();
-        logger.debug("Incoming request: {} {} from {}", req.getMethod(), uri, req.getRemoteAddr());
+        long startNanos = System.nanoTime();
         try {
             chain.doFilter(request, response);
         } catch (IOException | ServletException | RuntimeException requestFailure) {
-            long duration = System.currentTimeMillis() - startTime;
+            long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
             logger.error(
-                "Request failed: {} {} with status 500 in {} ms (exceptionType={}, message={})",
+                "http request method={} path={} status={} duration_ms={} trace_id={} span_id={} exception_type={} message={}",
                 req.getMethod(),
                 uri,
-                duration,
+                HTTP_INTERNAL_SERVER_ERROR,
+                durationMs,
+                mdcValueOrDash(MDC_TRACE_ID),
+                mdcValueOrDash(MDC_SPAN_ID),
                 requestFailure.getClass().getSimpleName(),
                 requestFailure.getMessage()
             );
             throw requestFailure;
         }
-        long duration = System.currentTimeMillis() - startTime;
-        int status = response instanceof HttpServletResponse ? ((HttpServletResponse) response).getStatus() : 0;
+        long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+        int status = response instanceof HttpServletResponse httpResponse ? httpResponse.getStatus() : 0;
+        String traceId = mdcValueOrDash(MDC_TRACE_ID);
+        String spanId = mdcValueOrDash(MDC_SPAN_ID);
         if (status >= HTTP_SERVER_ERROR_MIN) {
-            logger.error("Completed request: {} {} with status {} in {} ms", req.getMethod(), uri, status, duration);
+            logger.error(
+                "http request method={} path={} status={} duration_ms={} trace_id={} span_id={}",
+                req.getMethod(), uri, status, durationMs, traceId, spanId
+            );
         } else if (status >= HTTP_CLIENT_ERROR_MIN) {
-            logger.info("Completed request: {} {} with status {} in {} ms", req.getMethod(), uri, status, duration);
+            logger.info(
+                "http request method={} path={} status={} duration_ms={} trace_id={} span_id={}",
+                req.getMethod(), uri, status, durationMs, traceId, spanId
+            );
         } else {
-            logger.debug("Completed request: {} {} with status {} in {} ms", req.getMethod(), uri, status, duration);
+            logger.debug(
+                "http request method={} path={} status={} duration_ms={} trace_id={} span_id={}",
+                req.getMethod(), uri, status, durationMs, traceId, spanId
+            );
         }
+    }
+
+    private static String mdcValueOrDash(String key) {
+        String value = MDC.get(key);
+        return (value == null || value.isBlank()) ? MISSING_TRACE_FIELD : value;
     }
 }
