@@ -34,6 +34,15 @@ import software.amazon.awssdk.services.s3.S3Client;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.context.Context;
+import io.opentelemetry.context.propagation.TextMapGetter;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.micrometer.tracing.opentelemetry.autoconfigure.otlp.OtlpTracingConnectionDetails;
+import org.slf4j.MDC;
+import java.util.Map;
+import java.util.regex.Pattern;
 import java.time.Duration;
 import java.util.Optional;
 
@@ -375,12 +384,88 @@ class FindmybookApplicationTests {
         assertEquals(Duration.ofSeconds(5), httpClientsProperties.getReadTimeout());
     }
 
+    @Autowired
+    private OpenTelemetry openTelemetry;
+
+    @Autowired
+    private ObjectProvider<OtlpTracingConnectionDetails> otlpTracingConnectionDetails;
+
     /**
      * Verifies test-profile logging defaults remain constrained and predictable.
      */
     @Test
     void should_KeepTestRootLoggingLevelAtWarn() {
         assertEquals("WARN", environment.getProperty("logging.level.root"));
+    }
+
+    /**
+     * Keeps OpenTelemetry service naming set and all OTLP exporters disabled until opted in.
+     */
+    @Test
+    void should_DisableOtlpExportsByDefault_WhenNoEndpointConfigured() {
+        assertEquals("findmybook", environment.getProperty("spring.application.name"));
+        assertEquals("false", environment.getProperty("management.tracing.export.otlp.enabled"));
+        assertEquals("false", environment.getProperty("management.logging.export.otlp.enabled"));
+        assertEquals("false", environment.getProperty("management.otlp.metrics.export.enabled"));
+        assertNull(environment.getProperty("management.opentelemetry.tracing.export.otlp.endpoint"));
+        assertNull(otlpTracingConnectionDetails.getIfAvailable());
+    }
+
+    /**
+     * Verifies W3C traceparent propagation is active on the auto-configured OpenTelemetry instance.
+     */
+    @Test
+    void should_ExtractW3cTraceParent_WhenPropagatorReceivesHeader() {
+        String traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+        String spanId = "00f067aa0ba902b7";
+        Map<String, String> headers = Map.of("traceparent", "00-" + traceId + "-" + spanId + "-01");
+        TextMapGetter<Map<String, String>> getter = new TextMapGetter<>() {
+            @Override
+            public Iterable<String> keys(Map<String, String> carrier) {
+                return carrier.keySet();
+            }
+
+            @Override
+            public String get(Map<String, String> carrier, String key) {
+                return carrier.get(key);
+            }
+        };
+
+        Context extracted = openTelemetry.getPropagators()
+            .getTextMapPropagator()
+            .extract(Context.root(), headers, getter);
+        Span span = Span.fromContext(extracted);
+
+        assertEquals(traceId, span.getSpanContext().getTraceId());
+        assertEquals(spanId, span.getSpanContext().getSpanId());
+    }
+
+    /**
+     * Protects the live stdout alert prefix, MDC trace correlation fields, and credential redaction.
+     */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void should_PreserveAlertPrefixTraceFieldsAndRedaction_WhenLoggingError(CapturedOutput output) {
+        String traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+        String spanId = "00f067aa0ba902b7";
+        Pattern alertPattern = Pattern.compile("^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:.]+ \\[[^\\]]+\\] (ERROR|FATAL) ");
+        MDC.put("traceId", traceId);
+        MDC.put("spanId", spanId);
+        try {
+            LOGGER.error("probe failure https://api.example/books?key=sentinel-secret");
+        } finally {
+            MDC.clear();
+        }
+
+        String line = output.getOut().lines()
+            .filter(candidate -> candidate.contains("probe failure"))
+            .findFirst()
+            .orElseThrow();
+        assertTrue(alertPattern.matcher(line).find(), "Unexpected stdout prefix: " + line);
+        assertTrue(line.contains("trace_id=" + traceId), "Missing trace_id field: " + line);
+        assertTrue(line.contains("span_id=" + spanId), "Missing span_id field: " + line);
+        assertFalse(line.contains("sentinel-secret"), "Credential leaked: " + line);
+        assertTrue(line.contains("key=********"), "Credential redaction missing: " + line);
     }
 
 }

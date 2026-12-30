@@ -17,7 +17,6 @@ import java.util.regex.Pattern;
  */
 public class ExternalApiLogger {
 
-    private static final String PREFIX = "[EXTERNAL-API]";
     private static final String REDACTED_CREDENTIAL = "********";
     private static final String NAMED_CREDENTIAL_PARAMETER_NAMES =
         "api[-_]key|token|access_token|signature|x-amz-signature|x-amz-credential|"
@@ -69,173 +68,211 @@ public class ExternalApiLogger {
     }
 
     /**
-     * Log an external API call attempt
+     * Logs an external API call attempt with credentials sanitized.
      */
     public static void logApiCallAttempt(Logger log, String apiName, String operation, String query, boolean authenticated) {
-        String authType = authenticated ? "AUTHENTICATED" : "UNAUTHENTICATED";
-        String message = String.format("%s [%s] %s ATTEMPT: %s for query='%s'",
-            PREFIX, apiName, authType, operation, sanitize(query));
-        log.info(message);
+        String authType = authenticated ? "authenticated" : "unauthenticated";
+        log.info(
+            "external_api event=attempt api={} operation={} auth={} query='{}'",
+            apiName,
+            operation,
+            authType,
+            sanitize(query)
+        );
     }
 
     /**
-     * Log an external API call success
+     * Logs an external API call success with result count and sanitized query.
      */
     public static void logApiCallSuccess(Logger log, String apiName, String operation, String query, int resultCount) {
-        String message = String.format("%s [%s] SUCCESS: %s returned %d result(s) for query='%s'",
-            PREFIX, apiName, operation, resultCount, sanitize(query));
-        log.info(message);
+        log.info(
+            "external_api event=success api={} operation={} result_count={} query='{}'",
+            apiName,
+            operation,
+            resultCount,
+            sanitize(query)
+        );
     }
 
     /**
-     * Log an external API call failure
+     * Logs an external API call failure with sanitized query and reason.
      */
     public static void logApiCallFailure(Logger log, String apiName, String operation, String query, String reason) {
-        String message = String.format("%s [%s] FAILURE: %s failed for query='%s' - %s",
-            PREFIX, apiName, operation, sanitize(query), sanitize(reason));
-        log.warn(message);
+        log.warn(
+            "external_api event=failure api={} operation={} query='{}' reason='{}'",
+            apiName,
+            operation,
+            sanitize(query),
+            sanitize(reason)
+        );
     }
 
     /**
-     * Log circuit breaker blocking an API call
+     * Logs when an open circuit breaker blocks an authenticated API call.
      */
     public static void logCircuitBreakerBlocked(Logger log, String apiName, String query) {
-        String message = String.format("%s [%s] CIRCUIT-BREAKER-OPEN: Blocking authenticated call for query='%s'",
-            PREFIX, apiName, sanitize(query));
-        log.info(message);
+        log.info(
+            "external_api event=circuit_breaker_open api={} auth=authenticated query='{}'",
+            apiName,
+            sanitize(query)
+        );
     }
 
     /**
-     * Log when external API fallback is disabled
+     * Logs when external API fallback is disabled.
      */
     public static void logFallbackDisabled(Logger log, String apiName, String query) {
-        String message = String.format("%s [%s] DISABLED: External fallback disabled for query='%s'",
-            PREFIX, apiName, sanitize(query));
-        log.debug(message);
+        log.debug(
+            "external_api event=fallback_disabled api={} query='{}'",
+            apiName,
+            sanitize(query)
+        );
     }
 
     /**
-     * Log the start of a tiered search operation
+     * Logs the start of a tiered search operation.
      */
     public static void logTieredSearchStart(Logger log,
                                             String query,
                                             int postgresResults,
                                             int desiredTotal,
                                             int externalNeeded) {
-        String message = String.format(
-            "%s [TIERED-SEARCH] START: query='%s', postgresResults=%d, desiredTotal=%d, needFromExternal=%d",
-            PREFIX,
+        log.info(
+            "external_api event=tiered_search_start query='{}' postgres_results={} desired_total={} external_needed={}",
             sanitize(query),
             postgresResults,
             desiredTotal,
-            externalNeeded);
-        log.info(message);
+            externalNeeded
+        );
     }
 
     /**
-     * Log the completion of a tiered search operation
+     * Logs the completion of a tiered search operation.
      */
     public static void logTieredSearchComplete(Logger log, String query, int postgresResults, int externalResults, int totalResults) {
-        String message = String.format("%s [TIERED-SEARCH] COMPLETE: query='%s', postgresResults=%d, externalResults=%d, totalResults=%d",
-            PREFIX, sanitize(query), postgresResults, externalResults, totalResults);
-        log.info(message);
+        log.info(
+            "external_api event=tiered_search_complete query='{}' postgres_results={} external_results={} total_results={}",
+            sanitize(query),
+            postgresResults,
+            externalResults,
+            totalResults
+        );
     }
 
     /**
-     * Log HTTP request details
+     * Logs outbound HTTP request details with credentials sanitized.
      */
     public static void logHttpRequest(Logger log, String method, String url, boolean authenticated) {
-        String authType = authenticated ? "AUTHENTICATED" : "UNAUTHENTICATED";
-        String message = String.format("%s [HTTP] %s %s request to: %s",
-            PREFIX, authType, method, sanitize(url));
-        log.info(message);
+        String authType = authenticated ? "authenticated" : "unauthenticated";
+        log.info(
+            "external_api event=http_request auth={} method={} url={}",
+            authType,
+            method,
+            sanitize(url)
+        );
     }
 
     /**
-     * Log HTTP response details
+     * Logs outbound HTTP response details with credentials sanitized.
      */
     public static void logHttpResponse(Logger log, int statusCode, String url, int bodySize) {
-        String message = String.format("%s [HTTP] Response: status=%d, url=%s, bodySize=%d bytes",
-            PREFIX, statusCode, sanitize(url), bodySize);
-        log.info(message);
+        log.info(
+            "external_api event=http_response status={} url={} body_bytes={}",
+            statusCode,
+            sanitize(url),
+            bodySize
+        );
     }
 
     /**
-     * Log stream processing
+     * Logs stream processing progress.
      */
     public static void logStreamProgress(Logger log, String operation, int currentCount, int targetCount) {
-        String message = String.format("%s [STREAM] %s: %d/%d items processed",
-            PREFIX, operation, currentCount, targetCount);
-        log.debug(message);
+        log.debug(
+            "external_api event=stream_progress operation={} processed={} target={}",
+            operation,
+            currentCount,
+            targetCount
+        );
     }
+
     /**
-     * Log start of a background hydration attempt for a specific context (search, recommendations, detail, etc.)
+     * Logs start of a background hydration attempt for a specific context.
      */
     public static void logHydrationStart(Logger log, String context, String identifier, String correlationId) {
-        String correlation = correlationId != null && !correlationId.isBlank()
-            ? ", correlation='" + correlationId + "'"
-            : "";
-        String message = String.format("%s [HYDRATION] %s START: identifier='%s'%s",
-            PREFIX,
+        if (correlationId != null && !correlationId.isBlank()) {
+            log.info(
+                "external_api event=hydration_start context={} identifier='{}' correlation='{}'",
+                context,
+                sanitize(identifier),
+                sanitize(correlationId)
+            );
+            return;
+        }
+        log.info(
+            "external_api event=hydration_start context={} identifier='{}'",
             context,
-            sanitize(identifier),
-            correlation);
-        log.info(message);
+            sanitize(identifier)
+        );
     }
 
     /**
-     * Log success of a hydration attempt, including the canonical identifier that was materialized.
+     * Logs success of a hydration attempt, including the canonical identifier that was materialized.
      */
     public static void logHydrationSuccess(Logger log, String context, String identifier, String canonicalId, String tier) {
-        String tierInfo = tier != null && !tier.isBlank()
-            ? ", tier='" + tier + "'"
-            : "";
-        String message = String.format("%s [HYDRATION] %s SUCCESS: identifier='%s', canonicalId='%s'%s",
-            PREFIX,
+        if (tier != null && !tier.isBlank()) {
+            log.info(
+                "external_api event=hydration_success context={} identifier='{}' canonical_id='{}' tier='{}'",
+                context,
+                sanitize(identifier),
+                canonicalId,
+                tier
+            );
+            return;
+        }
+        log.info(
+            "external_api event=hydration_success context={} identifier='{}' canonical_id='{}'",
             context,
             sanitize(identifier),
-            canonicalId,
-            tierInfo);
-        log.info(message);
+            canonicalId
+        );
     }
 
     /**
-     * Log failure of a hydration attempt.
+     * Logs failure of a hydration attempt.
      */
     public static void logHydrationFailure(Logger log, String context, String identifier, String reason) {
-        String message = String.format("%s [HYDRATION] %s FAILURE: identifier='%s' - %s",
-            PREFIX,
+        log.warn(
+            "external_api event=hydration_failure context={} identifier='{}' reason='{}'",
             context,
             sanitize(identifier),
-            sanitize(reason));
-        log.warn(message);
+            sanitize(reason)
+        );
     }
 
     /**
-     * Log persistence success (upsert) for a canonical book record.
+     * Logs persistence upsert success for a canonical book record.
      */
     public static void logPersistenceSuccess(Logger log, String context, String canonicalId, boolean created, String title) {
-        String state = created ? "CREATED" : "UPDATED";
-        String safeTitle = title != null ? title : "";
-        String message = String.format("%s [PERSISTENCE] %s %s: canonicalId='%s', title='%s'",
-            PREFIX,
+        log.info(
+            "external_api event=persistence_upserted context={} state={} canonical_id='{}' title='{}'",
             context,
-            state,
+            created ? "created" : "updated",
             canonicalId,
-            safeTitle);
-        log.info(message);
+            title != null ? title : ""
+        );
     }
 
     /**
-     * Log persistence failure for a canonical book record.
+     * Logs persistence failure for a canonical book record.
      */
     public static void logPersistenceFailure(Logger log, String context, String identifier, String reason) {
-        String message = String.format("%s [PERSISTENCE] %s FAILURE: identifier='%s' - %s",
-            PREFIX,
+        log.warn(
+            "external_api event=persistence_failure context={} identifier='{}' reason='{}'",
             context,
             sanitize(identifier),
-            sanitize(reason));
-        log.warn(message);
+            sanitize(reason)
+        );
     }
 
 }

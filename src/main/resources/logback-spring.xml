@@ -4,10 +4,13 @@
         conversionWord="maskSensitiveQueryParameters"
         converterClass="net.findmybook.util.ExternalApiLogger$SensitiveQueryParameterConverter" />
 
-    <!-- Console appender (always enabled) -->
+    <!-- Console appender (always enabled). Keep the leading timestamp/thread/level prefix
+         intact until the external findmybook-error-log stdout alert accepts JSON lines too;
+         switching to logging.structured.format.console=logstash also bypasses this pattern
+         and requires preserving %maskSensitiveQueryParameters credential redaction. -->
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
-            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %maskSensitiveQueryParameters(%msg%n%ex)</pattern>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} trace_id=%X{traceId:--} span_id=%X{spanId:--} - %maskSensitiveQueryParameters(%msg%n%ex)</pattern>
             <charset>UTF-8</charset>
         </encoder>
     </appender>
@@ -17,7 +20,7 @@
         <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
             <file>logs/spring.log</file>
             <encoder>
-                <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %maskSensitiveQueryParameters(%msg%n%ex)</pattern>
+                <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} trace_id=%X{traceId:--} span_id=%X{spanId:--} - %maskSensitiveQueryParameters(%msg%n%ex)</pattern>
                 <charset>UTF-8</charset>
             </encoder>
 
@@ -38,7 +41,7 @@
         <appender name="APP_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
             <file>logs/application.log</file>
             <encoder>
-                <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %maskSensitiveQueryParameters(%msg%n%ex)</pattern>
+                <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} trace_id=%X{traceId:--} span_id=%X{spanId:--} - %maskSensitiveQueryParameters(%msg%n%ex)</pattern>
                 <charset>UTF-8</charset>
             </encoder>
 

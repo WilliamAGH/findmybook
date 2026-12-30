@@ -13,8 +13,6 @@ import net.findmybook.support.search.GoogleExternalSearchFlow;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
-import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -47,7 +45,8 @@ public class ExternalApiLoggerTest {
 
             assertEquals(1, events.list.size());
             assertEquals(Level.INFO, events.list.getFirst().getLevel());
-            assertEquals("[EXTERNAL-API] [GoogleBooks] CIRCUIT-BREAKER-OPEN: Blocking authenticated call for query='books?key=********'",
+            assertEquals(
+                "external_api event=circuit_breaker_open api=GoogleBooks auth=authenticated query='books?key=********'",
                 events.list.getFirst().getFormattedMessage());
         } finally {
             logger.detachAppender(events);
@@ -98,45 +97,51 @@ public class ExternalApiLoggerTest {
 
     @Test
     public void testLogHttpRequestMasksApiKey() {
-        Logger mockLogger = mock(Logger.class);
-        String url = "https://www.googleapis.com/books/v1/volumes?q=Java&key=AIzaSyA_SECRET_KEY";
+        List<ILoggingEvent> events = captureEvents(logger ->
+            ExternalApiLogger.logHttpRequest(
+                logger,
+                "GET",
+                "https://www.googleapis.com/books/v1/volumes?q=Java&key=AIzaSyA_SECRET_KEY",
+                true
+            )
+        );
 
-        ExternalApiLogger.logHttpRequest(mockLogger, "GET", url, true);
-
-        ArgumentCaptor<String> messageCaptor = ArgumentCaptor.forClass(String.class);
-        verify(mockLogger).info(messageCaptor.capture());
-
-        String logMessage = messageCaptor.getValue();
+        assertEquals(1, events.size());
+        assertEquals(Level.INFO, events.getFirst().getLevel());
+        String logMessage = events.getFirst().getFormattedMessage();
         assertFalse(logMessage.contains("AIzaSyA_SECRET_KEY"), "Log message should not contain the actual API key");
         assertTrue(logMessage.contains("key=********"), "Log message should contain masked API key");
     }
 
     @Test
     public void testLogHttpResponseMasksApiKey() {
-        Logger mockLogger = mock(Logger.class);
-        String url = "https://www.googleapis.com/books/v1/volumes?q=Java&key=AIzaSyA_SECRET_KEY";
+        List<ILoggingEvent> events = captureEvents(logger ->
+            ExternalApiLogger.logHttpResponse(
+                logger,
+                200,
+                "https://www.googleapis.com/books/v1/volumes?q=Java&key=AIzaSyA_SECRET_KEY",
+                1024
+            )
+        );
 
-        ExternalApiLogger.logHttpResponse(mockLogger, 200, url, 1024);
-
-        ArgumentCaptor<String> messageCaptor = ArgumentCaptor.forClass(String.class);
-        verify(mockLogger).info(messageCaptor.capture());
-
-        String logMessage = messageCaptor.getValue();
+        assertEquals(1, events.size());
+        assertEquals(Level.INFO, events.getFirst().getLevel());
+        String logMessage = events.getFirst().getFormattedMessage();
         assertFalse(logMessage.contains("AIzaSyA_SECRET_KEY"), "Log message should not contain the actual API key");
         assertTrue(logMessage.contains("key=********"), "Log message should contain masked API key");
     }
 
     @Test
     public void testLogApiCallFailureMasksApiKey() {
-        Logger mockLogger = mock(Logger.class);
         String reason = "TOKEN=failure-secret diagnostics:API_Key=colon-secret api-key=space-secret status=503";
 
-        ExternalApiLogger.logApiCallFailure(mockLogger, "GoogleBooks", "FETCH_VOLUME", "volume lookup", reason);
+        List<ILoggingEvent> events = captureEvents(logger ->
+            ExternalApiLogger.logApiCallFailure(logger, "GoogleBooks", "FETCH_VOLUME", "volume lookup", reason)
+        );
 
-        ArgumentCaptor<String> messageCaptor = ArgumentCaptor.forClass(String.class);
-        verify(mockLogger).warn(messageCaptor.capture());
-
-        String logMessage = messageCaptor.getValue();
+        assertEquals(1, events.size());
+        assertEquals(Level.WARN, events.getFirst().getLevel());
+        String logMessage = events.getFirst().getFormattedMessage();
         assertFalse(logMessage.contains("failure-secret"), "Log message should redact an assignment at fragment start");
         assertFalse(logMessage.contains("colon-secret"), "Log message should redact an assignment after a colon");
         assertFalse(logMessage.contains("space-secret"), "Log message should redact an assignment after whitespace");
@@ -148,32 +153,20 @@ public class ExternalApiLoggerTest {
 
     @Test
     public void testSanitizeHandlesMultipleParametersAndPositions() {
-        Logger mockLogger = mock(Logger.class);
+        List<String> messages = captureEvents(logger -> {
+            // key at the end
+            ExternalApiLogger.logHttpRequest(logger, "GET", "https://api.example.com/data?q=test&key=secret123", true);
+            // api_key at the beginning
+            ExternalApiLogger.logHttpRequest(logger, "GET", "https://api.example.com/data?api_key=secret456&q=test", true);
+            // token in the middle
+            ExternalApiLogger.logHttpRequest(logger, "GET", "https://api.example.com/data?a=1&token=secret789&b=2", true);
+            // multiple sensitive params
+            ExternalApiLogger.logHttpRequest(logger, "GET", "https://api.example.com/data?key=s1&token=s2", true);
+            // NYT uses a hyphenated query parameter name
+            ExternalApiLogger.logHttpRequest(logger, "GET", "https://api.nytimes.com/svc/books/v3/lists/overview.json?api-key=nyt-secret", true);
+        }).stream().map(ILoggingEvent::getFormattedMessage).toList();
 
-        // key at the end
-        String url1 = "https://api.example.com/data?q=test&key=secret123";
-        ExternalApiLogger.logHttpRequest(mockLogger, "GET", url1, true);
-
-        // api_key at the beginning
-        String url2 = "https://api.example.com/data?api_key=secret456&q=test";
-        ExternalApiLogger.logHttpRequest(mockLogger, "GET", url2, true);
-
-        // token in the middle
-        String url3 = "https://api.example.com/data?a=1&token=secret789&b=2";
-        ExternalApiLogger.logHttpRequest(mockLogger, "GET", url3, true);
-
-        // multiple sensitive params
-        String url4 = "https://api.example.com/data?key=s1&token=s2";
-        ExternalApiLogger.logHttpRequest(mockLogger, "GET", url4, true);
-
-        // NYT uses a hyphenated query parameter name
-        String url5 = "https://api.nytimes.com/svc/books/v3/lists/overview.json?api-key=nyt-secret";
-        ExternalApiLogger.logHttpRequest(mockLogger, "GET", url5, true);
-
-        ArgumentCaptor<String> messageCaptor = ArgumentCaptor.forClass(String.class);
-        verify(mockLogger, times(5)).info(messageCaptor.capture());
-
-        List<String> messages = messageCaptor.getAllValues();
+        assertEquals(5, messages.size());
 
         assertTrue(messages.get(0).contains("key=********"), "Should mask key at the end");
         assertFalse(messages.get(0).contains("secret123"));
@@ -192,6 +185,22 @@ public class ExternalApiLoggerTest {
 
         assertTrue(messages.get(4).contains("api-key=********"), "Should mask api-key");
         assertFalse(messages.get(4).contains("nyt-secret"));
+    }
+
+    private static List<ILoggingEvent> captureEvents(java.util.function.Consumer<org.slf4j.Logger> action) {
+        LoggerContext context = new LoggerContext();
+        ch.qos.logback.classic.Logger logger = context.getLogger("external-api-logger-test");
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            action.accept(logger);
+            return List.copyOf(appender.list);
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+            context.stop();
+        }
     }
 
     @Test
