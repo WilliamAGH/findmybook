@@ -62,6 +62,12 @@ application includes a Prometheus registry, and web exposure is limited to the `
 and `prometheus` actuator endpoints. The Prometheus endpoint requires the existing
 `admin` HTTP Basic credentials; availability probes remain public.
 
+OpenTelemetry tracing uses W3C `traceparent` propagation by default and populates
+`trace_id` and `span_id` on log lines from SLF4J MDC. OTLP export for traces, metrics,
+and logs stays disabled unless explicitly opted in; to export traces, set both
+`MANAGEMENT_TRACING_EXPORT_OTLP_ENABLED=true` and
+`MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT=<collector-url>/v1/traces`.
+
 ## User Accounts
 
 | Username | Role(s) | Access | Password Env Variable |
