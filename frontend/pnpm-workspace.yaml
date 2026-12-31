@@ -20,6 +20,7 @@ overrides:
   brace-expansion@5: "^5.1.6"
   cross-spawn: "^7.1.0"
   devalue: "^5.9.3"
+  "happy-dom>ws": "^8.23.4"
   minimatch@10: "^11.0.25"
   minimatch@11: "^11.0.25"
   postcss: "^8.5.23"
