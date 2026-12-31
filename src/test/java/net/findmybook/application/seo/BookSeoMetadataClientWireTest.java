@@ -352,6 +352,32 @@ class BookSeoMetadataClientWireTest {
         }
     }
 
+    @Test
+    void should_NotRetrySeoRequest_When_GatewayReturnsShouldRetryFalse() {
+        server.enqueueJson(429, "{\"error\":{\"message\":\"quota exhausted\"}}", Map.of("x-should-retry", "false"));
+
+        assertThatThrownBy(() -> seoClient().generate(BOOK_ID, "Grounded prompt", LlmGatewayTier.BACKGROUND_BATCH))
+            .isInstanceOfSatisfying(BookSeoGenerationException.class, failure ->
+                assertThat(failure.errorCode()).isEqualTo(BookSeoGenerationException.ErrorCode.API_CALL_FAILED));
+        assertThat(server.requestBodies()).hasSize(1);
+        assertThat(server.requestCallerBudgets())
+            .containsExactly(Optional.of(Long.toString((LlmGatewayTier.BACKGROUND_BATCH.callTimeoutSeconds() - 1) * 1000L)));
+    }
+
+    @Test
+    void should_RetryTransientSeoApiFailureWithoutRecoveryPrompt_When_SecondAttemptSucceeds() {
+        server.enqueueJson(503, "{\"error\":{\"message\":\"temporarily unavailable\"}}");
+        server.enqueueJson(chatCompletion("stop", seoJson()));
+
+        SeoMetadataCandidate candidate = seoClient().generate(BOOK_ID, "Grounded prompt", LlmGatewayTier.LIVE_RENDER);
+
+        assertThat(candidate.seoTitle()).isEqualTo("Test Book - Book Details | findmybook.net");
+        assertThat(server.requestBodies()).hasSize(2).allSatisfy(body ->
+            assertThat(body).doesNotContain("Recovery attempt"));
+        assertThat(server.requestCallerBudgets()).containsExactly(Optional.of("4000"), Optional.of("4000"));
+        assertThat(server.requestFirstByteBudgets()).containsExactly(Optional.of("5"), Optional.of("5"));
+    }
+
     private BookSeoMetadataGenerationService seoService(BookSeoMetadataRepository repository) {
         BookDataOrchestrator orchestrator = mock(BookDataOrchestrator.class);
         BookDetail detail = bookDetail();
@@ -415,6 +441,7 @@ class BookSeoMetadataClientWireTest {
         private final List<String> requestTiers = new CopyOnWriteArrayList<>();
         private final List<String> requestWorkloads = new CopyOnWriteArrayList<>();
         private final List<Optional<String>> requestFirstByteBudgets = new CopyOnWriteArrayList<>();
+        private final List<Optional<String>> requestCallerBudgets = new CopyOnWriteArrayList<>();
 
         OpenAiTestServer() throws IOException {
             httpServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -427,11 +454,15 @@ class BookSeoMetadataClientWireTest {
         }
 
         void enqueueJson(int statusCode, String body) {
-            responses.addLast(new Response(statusCode, "application/json", body));
+            enqueueJson(statusCode, body, Map.of());
+        }
+
+        void enqueueJson(int statusCode, String body, Map<String, String> headers) {
+            responses.addLast(new Response(statusCode, "application/json", body, Map.copyOf(headers)));
         }
 
         void enqueueSse(String body) {
-            responses.addLast(new Response(200, "text/event-stream", body + "data: [DONE]\n\n"));
+            responses.addLast(new Response(200, "text/event-stream", body + "data: [DONE]\n\n", Map.of()));
         }
 
         List<String> requestBodies() {
@@ -448,6 +479,10 @@ class BookSeoMetadataClientWireTest {
 
         List<Optional<String>> requestFirstByteBudgets() {
             return List.copyOf(requestFirstByteBudgets);
+        }
+
+        List<Optional<String>> requestCallerBudgets() {
+            return List.copyOf(requestCallerBudgets);
         }
 
         OpenAiProperties openAiProperties() {
@@ -473,9 +508,11 @@ class BookSeoMetadataClientWireTest {
             requestTiers.add(exchange.getRequestHeaders().getFirst(LlmGatewayTier.HEADER_NAME));
             requestWorkloads.add(exchange.getRequestHeaders().getFirst(LlmGatewayWorkload.HEADER_NAME));
             requestFirstByteBudgets.add(Optional.ofNullable(exchange.getRequestHeaders().getFirst("x-lgw-first-byte-budget-s")));
+            requestCallerBudgets.add(Optional.ofNullable(exchange.getRequestHeaders().getFirst("x-lgw-caller-budget-ms")));
             Response response = responses.removeFirst();
             byte[] body = response.body().getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", response.contentType());
+            response.headers().forEach((headerName, headerValue) -> exchange.getResponseHeaders().set(headerName, headerValue));
             exchange.sendResponseHeaders(response.statusCode(), body.length);
             exchange.getResponseBody().write(body);
             exchange.close();
@@ -486,6 +523,6 @@ class BookSeoMetadataClientWireTest {
             httpServer.stop(0);
         }
 
-        private record Response(int statusCode, String contentType, String body) { }
+        private record Response(int statusCode, String contentType, String body, Map<String, String> headers) { }
     }
 }

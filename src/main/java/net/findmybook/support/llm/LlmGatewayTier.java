@@ -1,5 +1,10 @@
 package net.findmybook.support.llm;
 
+import com.openai.core.http.Headers;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.Optional;
+
 /**
  * LLM-gateway priority class applied to outbound model calls via the {@code X-Tier} header.
  *
@@ -28,6 +33,16 @@ public enum LlmGatewayTier {
 
     /** HTTP header name the gateway expects on outbound calls. */
     public static final String HEADER_NAME = "X-Tier";
+    /** HTTP header conveying the caller's remaining end-to-end budget in milliseconds. */
+    public static final String CALLER_BUDGET_HEADER = "X-LGW-Caller-Budget-Ms";
+    /** HTTP header conveying the caller's first-byte budget in decimal seconds. */
+    public static final String FIRST_BYTE_BUDGET_HEADER = "X-LGW-First-Byte-Budget-S";
+    /** HTTP response header sent by the gateway when callers must not retry a failed request. */
+    public static final String SHOULD_RETRY_HEADER = "x-should-retry";
+
+    private static final Duration CALLER_BUDGET_HEADROOM = Duration.ofSeconds(1);
+    private static final int CALLER_BUDGET_HEADROOM_DIVISOR = 2;
+    private static final int MILLISECONDS_PER_SECOND_SCALE = 3;
 
     private final String headerValue;
     private final String workloadValue;
@@ -79,6 +94,19 @@ public enum LlmGatewayTier {
     }
 
     /**
+     * Resolves the effective request or read timeout in seconds for this tier: live calls cap at
+     * {@link #callTimeoutSeconds()}, while background calls extend shorter defaults to cover queue wait.
+     *
+     * @param configuredTimeoutSeconds configured provider timeout in seconds
+     * @return effective timeout in seconds
+     */
+    public long effectiveTimeoutSeconds(long configuredTimeoutSeconds) {
+        return this == LIVE_RENDER
+            ? Math.min(configuredTimeoutSeconds, callTimeoutSeconds)
+            : Math.max(configuredTimeoutSeconds, callTimeoutSeconds);
+    }
+
+    /**
      * Returns the completion budget for gateway inference through this tier. The budget
      * includes provider-side reasoning tokens, so it intentionally exceeds the small JSON payload
      * rendered to callers. Consumers must still require an explicit {@code stop} finish reason.
@@ -97,5 +125,55 @@ public enum LlmGatewayTier {
      */
     public int maxGenerationAttempts() {
         return maxGenerationAttempts;
+    }
+
+    /**
+     * Formats {@value #CALLER_BUDGET_HEADER} from a positive caller timeout, holding back bounded
+     * return headroom (at most half the timeout) so the gateway stops before the client disconnects.
+     *
+     * @param requestTimeout caller-owned whole-request timeout
+     * @return positive millisecond budget header value, or empty when timeout is non-positive
+     */
+    public static Optional<String> callerBudgetMillis(Duration requestTimeout) {
+        if (requestTimeout == null || requestTimeout.isZero() || requestTimeout.isNegative()) {
+            return Optional.empty();
+        }
+        Duration halfTimeout = requestTimeout.dividedBy(CALLER_BUDGET_HEADROOM_DIVISOR);
+        Duration headroom = CALLER_BUDGET_HEADROOM.compareTo(halfTimeout) <= 0 ? CALLER_BUDGET_HEADROOM : halfTimeout;
+        long budgetMillis = requestTimeout.minus(headroom).toMillis();
+        return budgetMillis > 0 ? Optional.of(Long.toString(budgetMillis)) : Optional.empty();
+    }
+
+    /**
+     * Formats {@value #FIRST_BYTE_BUDGET_HEADER} in decimal seconds from a positive millisecond budget.
+     *
+     * @param budgetMillis positive first-byte deadline in milliseconds
+     * @return decimal seconds string, or empty when non-positive
+     */
+    public static Optional<String> firstByteBudgetSeconds(long budgetMillis) {
+        if (budgetMillis <= 0) {
+            return Optional.empty();
+        }
+        return Optional.of(BigDecimal.valueOf(budgetMillis, MILLISECONDS_PER_SECOND_SCALE)
+            .stripTrailingZeros()
+            .toPlainString());
+    }
+
+    /**
+     * Reports whether response headers explicitly instruct callers not to retry ({@code x-should-retry: false}).
+     *
+     * @param responseHeaders HTTP headers returned by the gateway or upstream SDK
+     * @return true when retry is explicitly forbidden
+     */
+    public static boolean forbidsRetry(Headers responseHeaders) {
+        if (responseHeaders == null) {
+            return false;
+        }
+        for (String headerValue : responseHeaders.values(SHOULD_RETRY_HEADER)) {
+            if (headerValue != null && "false".equalsIgnoreCase(headerValue.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 }

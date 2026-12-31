@@ -19,7 +19,6 @@ import com.openai.models.chat.completions.ChatCompletionCreateParams;
 import com.openai.models.chat.completions.ChatCompletionMessageParam;
 import com.openai.models.chat.completions.ChatCompletionSystemMessageParam;
 import com.openai.models.chat.completions.ChatCompletionUserMessageParam;
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.EnumMap;
 import java.util.List;
@@ -58,9 +57,7 @@ public class BookAiContentService {
     private static final Logger log = LoggerFactory.getLogger(BookAiContentService.class);
     private static final String DEFAULT_PROVIDER = "openai";
     private static final String DEFAULT_API_MODE = "chat";
-    private static final String FIRST_BYTE_BUDGET_HEADER = "X-LGW-First-Byte-Budget-S";
-    private static final int LIVE_SDK_MAX_RETRIES = 0;
-    private static final int BACKGROUND_SDK_MAX_RETRIES = 2;
+    private static final int SDK_MAX_RETRIES = 0;
     private static final int MIN_DESCRIPTION_LENGTH = 50;
     private static final double SAMPLING_TEMPERATURE = 0.2;
     private static final String SYSTEM_PROMPT = """
@@ -119,7 +116,7 @@ public class BookAiContentService {
                 clients.put(tier, OpenAIOkHttpClient.builder()
                     .apiKey(openAiProperties.apiKey())
                     .baseUrl(openAiProperties.baseUrl())
-                    .maxRetries(tier == LlmGatewayTier.LIVE_RENDER ? LIVE_SDK_MAX_RETRIES : BACKGROUND_SDK_MAX_RETRIES)
+                    .maxRetries(SDK_MAX_RETRIES)
                     .putHeader(LlmGatewayTier.HEADER_NAME, tier.headerValue())
                     .putHeader(LlmGatewayWorkload.HEADER_NAME, LlmGatewayWorkload.BOOK_CONTENT.headerValue(tier))
                     .build());
@@ -312,20 +309,20 @@ public class BookAiContentService {
             .temperature(SAMPLING_TEMPERATURE);
         configuredReasoningEffort.ifPresent(paramsBuilder::reasoningEffort);
         boolean liveRender = tier == LlmGatewayTier.LIVE_RENDER;
-        long effectiveRequestTimeoutSeconds = liveRender
-            ? Math.min(requestTimeoutSeconds, tier.callTimeoutSeconds())
-            : Math.max(requestTimeoutSeconds, tier.callTimeoutSeconds());
-        long effectiveReadTimeoutSeconds = liveRender
-            ? Math.min(readTimeoutSeconds, tier.callTimeoutSeconds())
-            : Math.max(readTimeoutSeconds, tier.callTimeoutSeconds());
+        long effectiveRequestTimeoutSeconds = tier.effectiveTimeoutSeconds(requestTimeoutSeconds);
+        long effectiveReadTimeoutSeconds = tier.effectiveTimeoutSeconds(readTimeoutSeconds);
         Duration requestTimeout = Duration.ofSeconds(effectiveRequestTimeoutSeconds);
         if (liveRender) {
             long requestTimeoutMillis = generationControl.capRequestTimeoutMillis(requestTimeout.toMillis());
             requestTimeout = Duration.ofMillis(requestTimeoutMillis);
             long firstByteBudgetMillis = Math.min(requestTimeoutMillis, Duration.ofSeconds(effectiveReadTimeoutSeconds).toMillis());
-            paramsBuilder.putAdditionalHeader(FIRST_BYTE_BUDGET_HEADER,
-                BigDecimal.valueOf(firstByteBudgetMillis, 3).stripTrailingZeros().toPlainString());
+            LlmGatewayTier.firstByteBudgetSeconds(firstByteBudgetMillis)
+                .ifPresent(firstByteSeconds -> paramsBuilder.putAdditionalHeader(
+                    LlmGatewayTier.FIRST_BYTE_BUDGET_HEADER, firstByteSeconds));
         }
+        LlmGatewayTier.callerBudgetMillis(requestTimeout)
+            .ifPresent(budgetMillis -> paramsBuilder.putAdditionalHeader(
+                LlmGatewayTier.CALLER_BUDGET_HEADER, budgetMillis));
         // A schema derived from BookAiContent cannot express its nullable optional fields.
         ChatCompletionCreateParams params = paramsBuilder.responseFormat(ResponseFormatJsonObject.builder().build()).build();
         RequestOptions options = RequestOptions.builder()
@@ -511,27 +508,29 @@ public class BookAiContentService {
     ) {
         return switch (generationFailure.errorCode()) {
             case DEGENERATE_CONTENT, INCOMPLETE_RESPONSE, INVALID_RESPONSE -> true;
-            case GENERATION_FAILED -> isRetryableOpenAiFailure(generationFailure.getCause(), tier);
+            case GENERATION_FAILED -> isRetryableOpenAiFailure(generationFailure.getCause());
             case DESCRIPTION_TOO_SHORT, ENRICHMENT_FAILED, LOCAL_RATE_LIMITED, LOCAL_CIRCUIT_OPEN,
                 GENERATION_DEADLINE_EXPIRED -> false;
         };
     }
 
-    private boolean isRetryableOpenAiFailure(Throwable failure, LlmGatewayTier tier) {
+    private boolean isRetryableOpenAiFailure(Throwable failure) {
         if (failure instanceof SseException sseFailure) {
             // A 200 status means the stream had already begun, beyond the SDK's request retry boundary.
             return sseFailure.statusCode() == HttpStatus.OK.value();
         }
         if (failure instanceof OpenAIIoException || failure instanceof OpenAIRetryableException) {
-            return tier == LlmGatewayTier.LIVE_RENDER;
+            return true;
         }
         if (failure instanceof OpenAIServiceException serviceFailure) {
+            if (LlmGatewayTier.forbidsRetry(serviceFailure.headers())) {
+                return false;
+            }
             int statusCode = serviceFailure.statusCode();
-            return tier == LlmGatewayTier.LIVE_RENDER
-                && (statusCode == HttpStatus.REQUEST_TIMEOUT.value()
+            return statusCode == HttpStatus.REQUEST_TIMEOUT.value()
                 || statusCode == HttpStatus.CONFLICT.value()
                 || statusCode == HttpStatus.TOO_MANY_REQUESTS.value()
-                || HttpStatus.Series.resolve(statusCode) == HttpStatus.Series.SERVER_ERROR);
+                || HttpStatus.Series.resolve(statusCode) == HttpStatus.Series.SERVER_ERROR;
         }
         return false;
     }
