@@ -183,6 +183,18 @@ class GemmaInferenceReliabilityTest {
         assertThat(deltas).containsExactly(AI_JSON);
         assertThat(server.requestBodies()).hasSize(2);
         assertThat(server.requestWorkloads()).containsOnly(LlmGatewayWorkload.BOOK_CONTENT.headerValue(LlmGatewayTier.LIVE_RENDER));
+        assertThat(server.requestCallerBudgets()).containsExactly(Optional.of("4000"), Optional.of("4000"));
+    }
+
+    @Test
+    void should_NotRetryStreamFailure_When_GatewayReturnsShouldRetryFalse() {
+        server.enqueueJson(503, "{\"error\":{\"message\":\"overloaded\"}}", Map.of("x-should-retry", "false"));
+        BookAiContentRepository repository = mock(BookAiContentRepository.class);
+
+        assertThatThrownBy(() -> aiService(repository)
+            .generateAndPersist(BOOK_ID, ignored -> { }, LlmGatewayTier.LIVE_RENDER))
+            .isInstanceOf(BookAiGenerationException.class);
+        assertThat(server.requestBodies()).hasSize(1);
     }
 
     @Test

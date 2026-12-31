@@ -70,6 +70,9 @@ public class BookSimilarityVectorFusion {
             }
         }
         double fusedNorm = vectorNorm(fused);
+        if (!Double.isFinite(fusedNorm)) {
+            throw new IllegalStateException("Fused embedding norm is non-finite: " + fusedNorm);
+        }
         List<Float> result = new ArrayList<>(EMBEDDING_DIMENSION);
         for (double component : fused) {
             result.add((float) (fusedNorm == 0.0d ? component : component / fusedNorm));
@@ -78,11 +81,15 @@ public class BookSimilarityVectorFusion {
     }
 
     private static double vectorNorm(List<Float> embedding) {
-        if (embedding.size() != EMBEDDING_DIMENSION) {
-            throw new IllegalStateException("Embedding dimension mismatch: " + embedding.size());
+        if (embedding == null || embedding.size() != EMBEDDING_DIMENSION) {
+            throw new IllegalStateException("Embedding dimension mismatch: " + (embedding == null ? "null" : embedding.size()));
         }
         double sum = 0.0d;
-        for (Float component : embedding) {
+        for (int index = 0; index < embedding.size(); index++) {
+            Float component = embedding.get(index);
+            if (component == null || !Float.isFinite(component)) {
+                throw new IllegalStateException("Embedding component at index " + index + " is non-finite or null: " + component);
+            }
             sum += component * component;
         }
         return Math.sqrt(sum);

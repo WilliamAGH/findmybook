@@ -34,11 +34,13 @@ class BookEmbeddingClientTest {
     @Test
     void should_SendSimilarityPurpose_When_SdkEmbedsAtEitherTier() throws java.io.IOException {
         List<String> workloads = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> callerBudgets = new java.util.concurrent.CopyOnWriteArrayList<>();
         com.sun.net.httpserver.HttpServer gateway = com.sun.net.httpserver.HttpServer.create(
             new java.net.InetSocketAddress("127.0.0.1", 0), 0);
         gateway.createContext("/v1/embeddings", exchange -> {
             exchange.getRequestBody().readAllBytes();
             workloads.add(exchange.getRequestHeaders().getFirst(LlmGatewayWorkload.HEADER_NAME));
+            callerBudgets.add(exchange.getRequestHeaders().getFirst(LlmGatewayTier.CALLER_BUDGET_HEADER));
             byte[] embeddingJson = ("{\"object\":\"list\",\"model\":\"embedding-test\",\"data\":[{\"object\":\"embedding\","
                 + "\"index\":0,\"embedding\":[1.0," + "0.0,".repeat(EMBEDDING_DIMENSION - 2)
                 + "0.0]}],\"usage\":{\"prompt_tokens\":1,\"total_tokens\":1}}")
@@ -61,9 +63,26 @@ class BookEmbeddingClientTest {
             assertThat(workloads).containsExactly(
                 "findmybook:bookSimilarityEmbedding:live",
                 "findmybook:bookSimilarityEmbedding:batch");
+            assertThat(callerBudgets).containsExactly(
+                Long.toString((LlmGatewayTier.LIVE_RENDER.callTimeoutSeconds() - 1) * 1000L),
+                Long.toString((LlmGatewayTier.BACKGROUND_BATCH.callTimeoutSeconds() - 1) * 1000L));
         } finally {
             gateway.stop(0);
         }
+    }
+
+    @Test
+    void should_RejectNonFiniteEmbeddingVector_When_ProviderReturnsNaNOrInfinity() {
+        List<Float> nanVector = new ArrayList<>(EMBEDDING_DIMENSION);
+        nanVector.add(Float.NaN);
+        while (nanVector.size() < EMBEDDING_DIMENSION) {
+            nanVector.add(0.0f);
+        }
+        BookEmbeddingClient client = clientWithRequester((batchTexts, ignoredOptions) -> List.of(nanVector));
+
+        assertThatThrownBy(() -> client.embedSections(List.of("book section"), LlmGatewayTier.BACKGROUND_BATCH))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("non-finite");
     }
 
     @Test

@@ -6,6 +6,9 @@ import com.openai.core.RequestOptions;
 import com.openai.core.Timeout;
 import com.openai.errors.OpenAIException;
 import com.openai.errors.OpenAIInvalidDataException;
+import com.openai.errors.OpenAIIoException;
+import com.openai.errors.OpenAIRetryableException;
+import com.openai.errors.OpenAIServiceException;
 import com.openai.models.ChatModel;
 import com.openai.models.ReasoningEffort;
 import com.openai.models.chat.completions.ChatCompletion;
@@ -25,6 +28,7 @@ import net.findmybook.support.llm.LlmGatewayTier;
 import net.findmybook.support.llm.LlmGatewayWorkload;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import tools.jackson.databind.ObjectMapper;
@@ -37,7 +41,7 @@ class BookSeoMetadataClient {
 
     private static final Logger log = LoggerFactory.getLogger(BookSeoMetadataClient.class);
     private static final String DEFAULT_PROVIDER = "openai";
-    private static final int SDK_MAX_RETRIES = 2;
+    private static final int SDK_MAX_RETRIES = 0;
     private static final double SAMPLING_TEMPERATURE = 0.2;
     private static final String RETRY_RECOVERY_INSTRUCTION = "\n\nRecovery attempt %d: the prior response was empty or invalid. "
         + "Return only the exact canonical JSON object with seoTitle and seoDescription string fields.";
@@ -143,12 +147,15 @@ class BookSeoMetadataClient {
 
         BookSeoGenerationException lastGenerationFailure = null;
         int maxGenerationAttempts = tier.maxGenerationAttempts();
+        boolean appendRecoveryInstruction = false;
         for (int attempt = 1; attempt <= maxGenerationAttempts; attempt++) {
             try {
-                return generateOnce(promptForAttempt(prompt, attempt), tier);
+                return generateOnce(promptForAttempt(prompt, attempt, appendRecoveryInstruction), tier);
             } catch (BookSeoGenerationException generationFailure) {
                 lastGenerationFailure = generationFailure;
                 if (attempt < maxGenerationAttempts && isRetryableGenerationFailure(generationFailure)) {
+                    appendRecoveryInstruction =
+                        generationFailure.errorCode() == BookSeoGenerationException.ErrorCode.INVALID_RESPONSE;
                     log.warn(
                         "Book SEO metadata generation attempt {}/{} failed for bookId={} model={} tier={} (will retry): {}",
                         attempt,
@@ -172,8 +179,8 @@ class BookSeoMetadataClient {
         throw lastGenerationFailure;
     }
 
-    private String promptForAttempt(String canonicalPrompt, int attempt) {
-        if (attempt == 1) {
+    private String promptForAttempt(String canonicalPrompt, int attempt, boolean appendRecoveryInstruction) {
+        if (!appendRecoveryInstruction || attempt == 1) {
             return canonicalPrompt;
         }
         return canonicalPrompt + RETRY_RECOVERY_INSTRUCTION.formatted(attempt);
@@ -195,20 +202,28 @@ class BookSeoMetadataClient {
         if (configuredReasoningEffort.isPresent()) {
             paramsBuilder.reasoningEffort(configuredReasoningEffort.get());
         }
+        long effectiveRequestTimeoutSeconds = tier.effectiveTimeoutSeconds(requestTimeoutSeconds);
+        long effectiveReadTimeoutSeconds = tier.effectiveTimeoutSeconds(readTimeoutSeconds);
+        Duration effectiveRequestTimeout = Duration.ofSeconds(effectiveRequestTimeoutSeconds);
+        LlmGatewayTier.callerBudgetMillis(effectiveRequestTimeout)
+            .ifPresent(budgetMillis -> paramsBuilder.putAdditionalHeader(
+                LlmGatewayTier.CALLER_BUDGET_HEADER, budgetMillis));
+        if (tier == LlmGatewayTier.LIVE_RENDER) {
+            long firstByteBudgetMillis = Duration.ofSeconds(
+                Math.min(effectiveRequestTimeoutSeconds, effectiveReadTimeoutSeconds)
+            ).toMillis();
+            LlmGatewayTier.firstByteBudgetSeconds(firstByteBudgetMillis)
+                .ifPresent(firstByteSeconds -> paramsBuilder.putAdditionalHeader(
+                    LlmGatewayTier.FIRST_BYTE_BUDGET_HEADER, firstByteSeconds));
+        }
         ChatCompletionCreateParams params = paramsBuilder
             .responseFormat(SeoMetadataCandidate.class)
             .build()
             .rawParams();
 
-        long effectiveRequestTimeoutSeconds = tier == LlmGatewayTier.LIVE_RENDER
-            ? Math.min(requestTimeoutSeconds, tier.callTimeoutSeconds())
-            : Math.max(requestTimeoutSeconds, tier.callTimeoutSeconds());
-        long effectiveReadTimeoutSeconds = tier == LlmGatewayTier.LIVE_RENDER
-            ? Math.min(readTimeoutSeconds, tier.callTimeoutSeconds())
-            : Math.max(readTimeoutSeconds, tier.callTimeoutSeconds());
         RequestOptions options = RequestOptions.builder()
             .timeout(Timeout.builder()
-                .request(Duration.ofSeconds(effectiveRequestTimeoutSeconds))
+                .request(effectiveRequestTimeout)
                 .read(Duration.ofSeconds(effectiveReadTimeoutSeconds))
                 .build())
             .build();
@@ -272,7 +287,27 @@ class BookSeoMetadataClient {
     }
 
     private boolean isRetryableGenerationFailure(BookSeoGenerationException generationFailure) {
-        return generationFailure.errorCode() == BookSeoGenerationException.ErrorCode.INVALID_RESPONSE;
+        if (generationFailure.errorCode() == BookSeoGenerationException.ErrorCode.INVALID_RESPONSE) {
+            return true;
+        }
+        if (generationFailure.errorCode() != BookSeoGenerationException.ErrorCode.API_CALL_FAILED) {
+            return false;
+        }
+        Throwable cause = generationFailure.getCause();
+        if (cause instanceof OpenAIIoException || cause instanceof OpenAIRetryableException) {
+            return true;
+        }
+        if (cause instanceof OpenAIServiceException serviceFailure) {
+            if (LlmGatewayTier.forbidsRetry(serviceFailure.headers())) {
+                return false;
+            }
+            int statusCode = serviceFailure.statusCode();
+            return statusCode == HttpStatus.REQUEST_TIMEOUT.value()
+                || statusCode == HttpStatus.CONFLICT.value()
+                || statusCode == HttpStatus.TOO_MANY_REQUESTS.value()
+                || HttpStatus.Series.resolve(statusCode) == HttpStatus.Series.SERVER_ERROR;
+        }
+        return false;
     }
 
     private void ensureAvailable() {

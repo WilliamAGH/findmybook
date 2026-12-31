@@ -260,10 +260,11 @@ class BookAiContentServiceTest {
     }
 
     @Test
-    void should_ReturnFalseForRetryableFailure_When_BackgroundServiceFailureCanBeRetriedBySdk() {
+    void should_ReturnTrueForRetryableFailure_When_BackgroundServiceFailureAllowsRetry() {
         BookAiContentService service = newService();
         OpenAIServiceException openAiException = mock(OpenAIServiceException.class);
         when(openAiException.statusCode()).thenReturn(503);
+        when(openAiException.headers()).thenReturn(Headers.builder().build());
         BookAiGenerationException generationFailure = new BookAiGenerationException(
             BookAiGenerationException.ErrorCode.GENERATION_FAILED,
             "AI content generation failed (gpt-5-mini): HTTP 503 server error",
@@ -277,7 +278,31 @@ class BookAiContentServiceTest {
             net.findmybook.support.llm.LlmGatewayTier.BACKGROUND_BATCH
         );
 
-        assertThat(retryable).isFalse();
+        assertThat(retryable).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {429, 503})
+    void should_ReturnFalseForRetryableFailure_When_ShouldRetryHeaderIsFalse(int statusCode) {
+        BookAiContentService service = newService();
+        OpenAIServiceException openAiException = mock(OpenAIServiceException.class);
+        when(openAiException.statusCode()).thenReturn(statusCode);
+        when(openAiException.headers()).thenReturn(Headers.builder().put("x-should-retry", "false").build());
+        BookAiGenerationException generationFailure = new BookAiGenerationException(
+            BookAiGenerationException.ErrorCode.GENERATION_FAILED,
+            "AI content generation failed (gpt-5-mini): HTTP %d".formatted(statusCode),
+            openAiException
+        );
+
+        for (net.findmybook.support.llm.LlmGatewayTier tier : net.findmybook.support.llm.LlmGatewayTier.values()) {
+            Boolean retryable = ReflectionTestUtils.invokeMethod(
+                service,
+                "isRetryableGenerationFailure",
+                generationFailure,
+                tier
+            );
+            assertThat(retryable).isFalse();
+        }
     }
 
     @Test
@@ -306,7 +331,7 @@ class BookAiContentServiceTest {
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.MethodSource("backgroundSdkRetryableTransportFailures")
-    void should_ReturnFalseForRetryableFailure_When_BackgroundTransportFailureCanBeRetriedBySdk(OpenAIException transportFailure) {
+    void should_ReturnTrueForRetryableFailure_When_BackgroundTransportFailsWithSdkRetriesDisabled(OpenAIException transportFailure) {
         BookAiContentService service = newService();
         BookAiGenerationException generationFailure = new BookAiGenerationException(
             BookAiGenerationException.ErrorCode.GENERATION_FAILED,
@@ -321,7 +346,7 @@ class BookAiContentServiceTest {
             net.findmybook.support.llm.LlmGatewayTier.BACKGROUND_BATCH
         );
 
-        assertThat(retryable).isFalse();
+        assertThat(retryable).isTrue();
     }
 
     @Test

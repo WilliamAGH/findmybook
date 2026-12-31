@@ -10,7 +10,6 @@ import com.openai.models.embeddings.Embedding;
 import com.openai.models.embeddings.EmbeddingCreateParams;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -75,7 +74,7 @@ public class BookEmbeddingClient {
                     .putHeader(LlmGatewayTier.HEADER_NAME, tier.headerValue())
                     .putHeader(LlmGatewayWorkload.HEADER_NAME, LlmGatewayWorkload.BOOK_SIMILARITY_EMBEDDING.headerValue(tier))
                     .build();
-                requesters.put(tier, createOpenAiRequester(tieredClient));
+                requesters.put(tier, createOpenAiRequester(tieredClient, tier));
             }
             this.requestersByTier = Map.copyOf(requesters);
             this.available = true;
@@ -162,7 +161,7 @@ public class BookEmbeddingClient {
         }
         List<EmbeddingInputPlan> inputPlans = planEmbeddingInputs(sectionTexts, inputTokenComfortLimit);
         List<EmbeddingChunk> requestChunks = flattenRequestChunks(inputPlans);
-        RequestOptions options = requestOptions();
+        RequestOptions options = requestOptions(tier);
         List<List<Float>> chunkEmbeddings = new ArrayList<>(requestChunks.size());
         int fromIndex = 0;
         while (fromIndex < requestChunks.size()) {
@@ -197,25 +196,56 @@ public class BookEmbeddingClient {
         }
     }
 
-    private BatchEmbeddingRequester createOpenAiRequester(OpenAIClient tieredClient) {
+    private BatchEmbeddingRequester createOpenAiRequester(OpenAIClient tieredClient, LlmGatewayTier tier) {
+        Duration effectiveRequestTimeout = Duration.ofSeconds(tier.effectiveTimeoutSeconds(requestTimeoutSeconds));
         return (batchTexts, options) -> {
-            EmbeddingCreateParams params = EmbeddingCreateParams.builder()
+            EmbeddingCreateParams.Builder paramsBuilder = EmbeddingCreateParams.builder()
                 .model(model)
-                .inputOfArrayOfStrings(batchTexts)
-                .build();
-            CreateEmbeddingResponse response = tieredClient.embeddings().create(params, options);
-            return response.data().stream()
-                .sorted(Comparator.comparingLong(Embedding::index))
-                .map(Embedding::embedding)
-                .toList();
+                .inputOfArrayOfStrings(batchTexts);
+            LlmGatewayTier.callerBudgetMillis(effectiveRequestTimeout)
+                .ifPresent(budgetMillis -> paramsBuilder.putAdditionalHeader(
+                    LlmGatewayTier.CALLER_BUDGET_HEADER, budgetMillis));
+            CreateEmbeddingResponse response = tieredClient.embeddings().create(paramsBuilder.build(), options);
+            return extractOrderedEmbeddings(response.data(), batchTexts.size());
         };
     }
 
-    private RequestOptions requestOptions() {
+    private static List<List<Float>> extractOrderedEmbeddings(List<Embedding> responseData, int expectedCount) {
+        if (responseData == null || responseData.size() != expectedCount) {
+            throw new IllegalStateException(
+                "Embedding response count did not match input count: expected " + expectedCount
+                    + " but received " + (responseData == null ? 0 : responseData.size())
+            );
+        }
+        List<List<Float>> ordered = new ArrayList<>(expectedCount);
+        for (int index = 0; index < expectedCount; index++) {
+            ordered.add(null);
+        }
+        for (int itemPosition = 0; itemPosition < responseData.size(); itemPosition++) {
+            Embedding entry = responseData.get(itemPosition);
+            if (entry == null) {
+                throw new IllegalStateException("Embedding response contained null entry at position " + itemPosition);
+            }
+            long declaredIndex = entry.index();
+            if (declaredIndex < 0 || declaredIndex >= expectedCount) {
+                throw new IllegalStateException(
+                    "Embedding response index " + declaredIndex + " out of range for input count " + expectedCount
+                );
+            }
+            int targetIndex = (int) declaredIndex;
+            if (ordered.get(targetIndex) != null) {
+                throw new IllegalStateException("Embedding response contained duplicate index " + targetIndex);
+            }
+            ordered.set(targetIndex, entry.embedding());
+        }
+        return List.copyOf(ordered);
+    }
+
+    private RequestOptions requestOptions(LlmGatewayTier tier) {
         return RequestOptions.builder()
             .timeout(Timeout.builder()
-                .request(Duration.ofSeconds(requestTimeoutSeconds))
-                .read(Duration.ofSeconds(readTimeoutSeconds))
+                .request(Duration.ofSeconds(tier.effectiveTimeoutSeconds(requestTimeoutSeconds)))
+                .read(Duration.ofSeconds(tier.effectiveTimeoutSeconds(readTimeoutSeconds)))
                 .build())
             .build();
     }
@@ -299,15 +329,28 @@ public class BookEmbeddingClient {
     }
 
     private static void validateEmbeddingResponse(int inputCount, List<List<Float>> embeddings) {
-        if (embeddings.size() != inputCount) {
+        if (embeddings == null || embeddings.size() != inputCount) {
             throw new IllegalStateException("Embedding response count did not match input count");
         }
-        for (List<Float> embedding : embeddings) {
+        for (int vectorIndex = 0; vectorIndex < embeddings.size(); vectorIndex++) {
+            List<Float> embedding = embeddings.get(vectorIndex);
+            if (embedding == null) {
+                throw new IllegalStateException("Embedding response contained null vector at index " + vectorIndex);
+            }
             if (embedding.size() != BookSimilarityVectorFusion.EMBEDDING_DIMENSION) {
                 throw new IllegalStateException(
                     "Embedding dimension mismatch: expected " + BookSimilarityVectorFusion.EMBEDDING_DIMENSION
                         + " but received " + embedding.size()
                 );
+            }
+            for (int componentIndex = 0; componentIndex < embedding.size(); componentIndex++) {
+                Float component = embedding.get(componentIndex);
+                if (component == null || !Float.isFinite(component)) {
+                    throw new IllegalStateException(
+                        "Embedding vector contained non-finite or null value at vector " + vectorIndex
+                            + " component " + componentIndex + ": " + component
+                    );
+                }
             }
         }
     }
