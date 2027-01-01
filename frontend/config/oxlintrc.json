@@ -10,7 +10,7 @@
   "jsPlugins": [
     {
       "name": "zod",
-      "specifier": "../node_modules/eslint-plugin-zod/dist/index.cjs"
+      "specifier": "../node_modules/eslint-plugin-zod/dist/index.mjs"
     }
   ],
   "options": { "typeAware": true },
