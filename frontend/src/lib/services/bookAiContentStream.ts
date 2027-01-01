@@ -333,7 +333,7 @@ export async function streamBookAiContent(
       headers: {
         Accept: "text/event-stream",
       },
-      signal: options.signal,
+      signal: options.signal ?? null,
     },
   );
 

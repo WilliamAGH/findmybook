@@ -7,20 +7,164 @@
 import { GetObjectCommand, ListObjectsV2Command, S3Client } from '@aws-sdk/client-s3';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
-import { Client } from 'pg';
 import { parsePostgresUrl } from './postgres-connection-config.js';
 import { upsertBookAuthors } from './upsert-book-authors.js';
+
+/** @typedef {{type?: string | null, identifier?: string | null}} IndustryIdentifier */
+/** @typedef {{height?: string | null, width?: string | null, thickness?: string | null}} BookDimensions */
+/** @typedef {{[imageType: string]: string | null | undefined}} BookImageLinks */
+/**
+ * @typedef {object} VolumeInfo
+ * @property {string | null} [title]
+ * @property {string | null} [subtitle]
+ * @property {string | null} [description]
+ * @property {string[] | null} [authors]
+ * @property {(string | null)[] | null} [categories]
+ * @property {string | null} [publisher]
+ * @property {string | null} [publishedDate]
+ * @property {string | null} [language]
+ * @property {number | null} [pageCount]
+ * @property {number | null} [printedPageCount]
+ * @property {IndustryIdentifier[] | null} [industryIdentifiers]
+ * @property {BookImageLinks | null} [imageLinks]
+ * @property {BookDimensions | null} [dimensions]
+ * @property {number | null} [averageRating]
+ * @property {number | null} [ratingsCount]
+ * @property {string | null} [infoLink]
+ * @property {string | null} [previewLink]
+ * @property {string | null} [canonicalVolumeLink]
+ * @property {{text?: boolean | null, image?: boolean | null} | null} [readingModes]
+ * @property {string | null} [printType]
+ * @property {string | null} [maturityRating]
+ * @property {string | null} [contentVersion]
+ */
+/** @typedef {{amount?: number | null, currencyCode?: string | null}} BookPrice */
+/**
+ * @typedef {object} SaleInfo
+ * @property {string | null} [saleability]
+ * @property {boolean | null} [isEbook]
+ * @property {BookPrice | null} [listPrice]
+ * @property {BookPrice | null} [retailPrice]
+ * @property {string | null} [country]
+ */
+/** @typedef {{isAvailable?: boolean | null}} BookFormatAccess */
+/**
+ * @typedef {object} AccessInfo
+ * @property {string | null} [webReaderLink]
+ * @property {string | null} [country]
+ * @property {string | null} [viewability]
+ * @property {boolean | null} [embeddable]
+ * @property {boolean | null} [publicDomain]
+ * @property {string | null} [textToSpeechPermission]
+ * @property {BookFormatAccess | null} [pdf]
+ * @property {BookFormatAccess | null} [epub]
+ */
+/**
+ * @typedef {object} NytQualifier
+ * @property {string | null} [list]
+ * @property {string | null} [listCode]
+ * @property {string | null} [displayName]
+ * @property {number | null} [rank]
+ * @property {number | null} [position]
+ * @property {number | null} [weeksOnList]
+ */
+/** @typedef {{nytBestseller?: NytQualifier | boolean | null}} BookQualifiers */
+/**
+ * Book objects in S3 can hold volume fields inline or under volumeInfo.
+ * @typedef {VolumeInfo & {
+ *   id?: string | null, kind?: string | null, rawJsonResponse?: string | null,
+ *   volumeInfo?: VolumeInfo | null, saleInfo?: SaleInfo | null, accessInfo?: AccessInfo | null,
+ *   qualifiers?: BookQualifiers | null, Qualifiers?: BookQualifiers | null
+ * }} StoredBook
+ */
+/** @typedef {(StoredBook & {items?: StoredBook[] | null}) | StoredBook[]} BookPayload */
+/** @typedef {ReturnType<BookMigrator['extractFields']>} BookFields */
+/** @typedef {Pick<BookFields, 'title'> & Partial<Pick<BookFields,
+ *   'subtitle' | 'description' | 'isbn10' | 'isbn13' | 'publishedDate' | 'language' | 'publisher' | 'pageCount'>>} CanonicalBookFields */
+
+/** @typedef {string | number | null} NytNumber */
+/**
+ * @typedef {object} NytBookEntry
+ * @property {string | null} [primary_isbn13]
+ * @property {string | null} [primaryIsbn13]
+ * @property {string | null} [primary_isbn10]
+ * @property {string | null} [primaryIsbn10]
+ * @property {NytNumber} [rank]
+ * @property {NytNumber} [weeks_on_list]
+ * @property {NytNumber} [weeksOnList]
+ * @property {NytNumber} [rank_last_week]
+ * @property {NytNumber} [rankLastWeek]
+ * @property {NytNumber} [audiobook_rank]
+ * @property {NytNumber} [audiobookRank]
+ * @property {string | null} [amazon_product_url]
+ * @property {string | null} [amazonProductUrl]
+ */
+/**
+ * @typedef {object} NytListPayload
+ * @property {string | null} [list_name_encoded]
+ * @property {string | null} [listNameEncoded]
+ * @property {string | null} [display_name]
+ * @property {NytNumber} [list_id]
+ * @property {NytNumber} [listId]
+ * @property {string | null} [list_name]
+ * @property {string | null} [bestsellers_date]
+ * @property {string | null} [bestsellersDate]
+ * @property {string | null} [published_date]
+ * @property {string | null} [publishedDate]
+ * @property {NytBookEntry[] | null} [books]
+ */
+/**
+ * @typedef {object} NytCollectionSnapshot
+ * @property {NytNumber} providerListId
+ * @property {string} listCode
+ * @property {string | null} normalizedList
+ * @property {string} displayName
+ * @property {string} description
+ * @property {string | null} bestsellersDate
+ * @property {string | null} publishedDate
+ * @property {string} rawJson
+ * @property {number} ordinal
+ */
+
+/** @typedef {{id: string}} IdRow */
+/** @typedef {{book_id: string}} BookIdRow */
+/** @typedef {{external_id: string}} ExternalIdRow */
+/** @typedef {{slug: string | null}} SlugRow */
+/** @template Row @typedef {{rows: Row[], rowCount?: number | null}} QueryResult */
+/** @typedef {{query: (statement: string, parameters: unknown[]) => Promise<QueryResult<unknown>>}} MigrationQueryClient */
+/**
+ * @typedef {MigrationQueryClient & {
+ *   query: (statement: string) => Promise<QueryResult<unknown> | QueryResult<unknown>[]>,
+ *   connect: () => Promise<MigrationClient>, end: () => Promise<void>
+ * }} MigrationClient
+ */
+/** @typedef {{Client: new (config: import('./postgres-connection-config.js').PostgresConnection) => MigrationClient}} PgModule */
+
+/** @typedef {import('@aws-sdk/client-s3').S3ClientConfig} S3ClientConfig */
+/** @typedef {Awaited<ReturnType<S3Client['config']['credentials']>>} S3Credentials */
+/**
+ * The SDK reports missing credentials at signing time.
+ * @typedef {Omit<S3ClientConfig, 'credentials' | 'endpoint'> & {
+ *   endpoint: S3ClientConfig['endpoint'],
+ *   credentials: {[Key in 'accessKeyId' | 'secretAccessKey']: S3Credentials[Key] | undefined}
+ * }} MigrationS3Config
+ */
+/** @typedef {{key?: string | undefined, contentEncoding?: string | undefined, contentType?: string | undefined}} S3ObjectMetadata */
+
+const { Client } = /** @type {PgModule} */ (createRequire(import.meta.url)('pg'));
 
 // ============================================================================
 // CONFIGURATION
 // ============================================================================
 
 const args = process.argv.slice(2);
+/** @param {string} name @param {string} defaultValue */
 const getArg = (name, defaultValue) => {
   const arg = args.find(a => a.startsWith(`--${name}=`));
-  return arg ? arg.split('=')[1] : defaultValue;
+  return arg ? arg.split('=')[1] ?? '' : defaultValue;
 };
 
 const CONFIG = {
@@ -47,6 +191,7 @@ const PLACEHOLDER_COVER_FILENAME = 'placeholder-book-cover.svg';
 // HELPERS
 // ============================================================================
 
+/** @param {string | null | undefined} name */
 function normalizeCollectionName(name) {
   if (!name) return null;
   return name.toLowerCase()
@@ -57,6 +202,7 @@ function normalizeCollectionName(name) {
     .replace(/^-|-$/g, '');
 }
 
+/** @param {string | null | undefined} slug */
 function titleizeFromSlug(slug) {
   if (!slug) return '';
   return slug.split('-')
@@ -65,20 +211,23 @@ function titleizeFromSlug(slug) {
     .join(' ');
 }
 
+/** @param {string | null | undefined} raw */
 function sanitizeIsbn(raw) {
   if (!raw) return null;
   const cleaned = raw.replace(/[^0-9Xx]/g, '').toUpperCase();
   return cleaned.length === 0 ? null : cleaned;
 }
 
+/** @param {string | null | undefined} value */
 function extractIsoDate(value) {
   if (!value) return null;
   const trimmed = value.trim();
   if (trimmed.length === 0) return null;
-  const datePart = trimmed.includes('T') ? trimmed.split('T')[0] : trimmed;
+  const datePart = trimmed.includes('T') ? trimmed.slice(0, trimmed.indexOf('T')) : trimmed;
   return /^\d{4}-\d{2}-\d{2}$/.test(datePart) ? datePart : null;
 }
 
+/** @param {NytNumber | undefined} value */
 function toIntegerOrNull(value) {
   if (value === null || value === undefined || value === '') {
     return null;
@@ -86,7 +235,7 @@ function toIntegerOrNull(value) {
   if (typeof value === 'number' && Number.isFinite(value)) {
     return value;
   }
-  const parsed = Number.parseInt(value, 10);
+  const parsed = Number.parseInt(String(value), 10);
   return Number.isNaN(parsed) ? null : parsed;
 }
 
@@ -120,8 +269,8 @@ function generateUUIDv7() {
   const random = crypto.randomBytes(10);
   random.copy(bytes, 6);
 
-  bytes[6] = (bytes[6] & 0x0f) | 0x70; // version 7 in high nibble
-  bytes[8] = (bytes[8] & 0x3f) | 0x80; // variant 2 (RFC 4122)
+  bytes[6] = (bytes.readUInt8(6) & 0x0f) | 0x70; // version 7 in high nibble
+  bytes[8] = (bytes.readUInt8(8) & 0x3f) | 0x80; // variant 2 (RFC 4122)
 
   const hex = bytes.toString('hex');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
@@ -142,6 +291,7 @@ class JsonParser {
 
   /**
    * Find the start of valid JSON in a corrupted string
+   * @param {string} str
    */
   findJsonStart(str) {
     // First try to find any { or [
@@ -185,6 +335,8 @@ class JsonParser {
 
   /**
    * Main parse method - handles all corruption patterns
+   * @param {string} bodyString
+   * @param {string} filename
    */
   parse(bodyString, filename) {
     // Step 1: Validate input
@@ -232,10 +384,11 @@ class JsonParser {
     const fragments = this.extractJsonFragments(bodyString, filename);
 
     // Step 3: Parse each fragment and normalize to book objects
+    /** @type {StoredBook[]} */
     const parsedObjects = [];
     for (const jsonStr of fragments) {
       try {
-        const obj = JSON.parse(jsonStr);
+        const obj = /** @type {BookPayload} */ (JSON.parse(jsonStr));
         if (Array.isArray(obj)) {
           parsedObjects.push(...obj);
         } else if (obj && Array.isArray(obj.items)) {
@@ -244,7 +397,7 @@ class JsonParser {
           parsedObjects.push(obj);
         }
       } catch (e) {
-        console.error(`[ERROR] Failed to parse JSON fragment: ${e.message}`);
+        console.error(`[ERROR] Failed to parse JSON fragment: ${e instanceof Error ? e.message : String(e)}`);
         if (this.debug) {
           console.error(`[DEBUG] Fragment start: ${jsonStr.substring(0, 200)}...`);
         }
@@ -261,6 +414,8 @@ class JsonParser {
   /**
    * Split concatenated JSON objects (handles }{ pattern)
    * Note: kept for backward compatibility but superseded by extractJsonFragments()
+   * @param {string} bodyString
+   * @param {string} filename
    */
   splitConcatenated(bodyString, filename) {
     // Check for concatenation pattern
@@ -286,7 +441,7 @@ class JsonParser {
           objects.push(current);
           current = '';
           // Skip whitespace
-          while (i + 1 < bodyString.length && /\s/.test(bodyString[i + 1])) {
+          while (i + 1 < bodyString.length && /\s/.test(bodyString.charAt(i + 1))) {
             i++;
           }
         }
@@ -305,17 +460,20 @@ class JsonParser {
    * Extract all top-level JSON fragments from a string.
    * Robust against trailing garbage and multiple concatenated JSON values,
    * while respecting strings and escape sequences.
+   * @param {string} bodyString
+   * @param {string} filename
    */
   extractJsonFragments(bodyString, filename) {
     const fragments = [];
     let i = 0;
     const n = bodyString.length;
 
+    /** @param {string | undefined} ch */
     const isWhitespace = (ch) => ch === ' ' || ch === '\n' || ch === '\r' || ch === '\t';
 
     while (i < n) {
       // Skip until next JSON start
-      while (i < n && !('{['.includes(bodyString[i]))) {
+      while (i < n && !('{['.includes(bodyString.charAt(i)))) {
         // If we encounter whitespace, just skip
         if (!isWhitespace(bodyString[i])) {
           // non-JSON byte outside fragments; will be ignored
@@ -391,6 +549,7 @@ class JsonParser {
 
   /**
    * Extract actual book data from pre-processed format
+   * @param {StoredBook} book
    */
   extractFromPreProcessed(book) {
     // Check if this is pre-processed data
@@ -407,10 +566,10 @@ class JsonParser {
       // Handle potential double-stringification
       let jsonStr = book.rawJsonResponse;
       if (typeof jsonStr === 'string' && jsonStr.startsWith('"') && jsonStr.endsWith('"')) {
-        jsonStr = JSON.parse(jsonStr);
+        jsonStr = /** @type {string} */ (JSON.parse(jsonStr));
       }
 
-      const innerData = JSON.parse(jsonStr);
+      const innerData = /** @type {StoredBook} */ (JSON.parse(String(jsonStr)));
 
       if (innerData.volumeInfo || innerData.kind === 'books#volume') {
         if (this.debug) {
@@ -419,7 +578,7 @@ class JsonParser {
         return innerData;
       }
     } catch (e) {
-      console.error(`[ERROR] Failed to extract from rawJsonResponse: ${e.message}`);
+      console.error(`[ERROR] Failed to extract from rawJsonResponse: ${e instanceof Error ? e.message : String(e)}`);
       // Return original book as fallback
       return book;
     }
@@ -429,6 +588,7 @@ class JsonParser {
 
   /**
    * Deduplicate books by provider ID, then ISBN, then title+author fallback.
+   * @param {StoredBook[]} books
    */
   deduplicateBooks(books) {
     if (books.length <= 1) return books;
@@ -451,6 +611,7 @@ class JsonParser {
 
   /**
    * Generate unique key for deduplication
+   * @param {StoredBook} book
    */
   getBookKey(book) {
     const volumeInfo = book.volumeInfo || book;
@@ -487,16 +648,19 @@ class JsonParser {
  * Handles all database operations for a single book
  */
 class BookMigrator {
+  /** @param {MigrationQueryClient} client */
   constructor(client, debugMode = false) {
     this.client = client;
     this.debug = debugMode;
     this.contextLabel = null;
   }
 
+  /** @param {string | null} label */
   setContextLabel(label) {
     this.contextLabel = label;
   }
 
+  /** @param {string} message */
   log(message) {
     if (this.contextLabel) {
       console.log(`   [#${this.contextLabel}] ${message}`);
@@ -507,6 +671,9 @@ class BookMigrator {
 
   /**
    * Migrate a single book to the database
+   * @param {string} googleBooksId
+   * @param {StoredBook} bookData
+   * @param {string} contextLabel
    */
   async migrate(googleBooksId, bookData, contextLabel) {
     this.setContextLabel(contextLabel);
@@ -539,6 +706,7 @@ class BookMigrator {
 
   /**
    * Sanitize Google Books ID (handle -- prefix)
+   * @param {string} id
    */
   sanitizeGoogleBooksId(id) {
     if (id.startsWith('--')) {
@@ -551,6 +719,7 @@ class BookMigrator {
 
   /**
    * Extract all fields from book data
+   * @param {StoredBook} bookData
    */
   extractFields(bookData) {
     const volumeInfo = bookData.volumeInfo || bookData;
@@ -621,6 +790,8 @@ class BookMigrator {
 
   /**
    * Extract ISBN by type
+   * @param {VolumeInfo["industryIdentifiers"]} identifiers
+   * @param {string} type
    */
   extractISBN(identifiers, type) {
     if (!identifiers) return null;
@@ -630,6 +801,7 @@ class BookMigrator {
 
   /**
    * Normalize date to PostgreSQL format
+   * @param {VolumeInfo["publishedDate"]} dateStr
    */
   normalizeDate(dateStr) {
     if (!dateStr) return null;
@@ -649,16 +821,18 @@ class BookMigrator {
 
   /**
    * Find existing book or create new one
+   * @param {string} googleBooksId
+   * @param {CanonicalBookFields} fields
    */
   async findOrCreateBook(googleBooksId, fields) {
     // Check by Google Books ID first
-    const externalCheck = await this.client.query(
+    const externalCheck = /** @type {QueryResult<BookIdRow>} */ (await this.client.query(
       `SELECT book_id FROM book_external_ids
        WHERE source = 'GOOGLE_BOOKS' AND external_id = $1`,
       [googleBooksId]
-    );
+    ));
 
-    if (externalCheck.rows.length > 0) {
+    if (externalCheck.rows[0]) {
       this.log(`↻ Reusing existing book ${externalCheck.rows[0].book_id} via external id ${googleBooksId}`);
       this.setContextLabel(null);
       return externalCheck.rows[0].book_id;
@@ -668,11 +842,11 @@ class BookMigrator {
     let existingBook = null;
 
     if (fields.isbn13) {
-      const res = await this.client.query(
+      const res = /** @type {QueryResult<IdRow>} */ (await this.client.query(
         'SELECT id FROM books WHERE isbn13 = $1 LIMIT 1',
         [fields.isbn13]
-      );
-      if (res.rows.length > 0) {
+      ));
+      if (res.rows[0]) {
         this.log(`↻ Reusing existing book ${res.rows[0].id} via ISBN13 ${fields.isbn13}`);
         this.setContextLabel(null);
         existingBook = res.rows[0];
@@ -680,11 +854,11 @@ class BookMigrator {
     }
 
     if (!existingBook && fields.isbn10) {
-      const res = await this.client.query(
+      const res = /** @type {QueryResult<IdRow>} */ (await this.client.query(
         'SELECT id FROM books WHERE isbn10 = $1 LIMIT 1',
         [fields.isbn10]
-      );
-      if (res.rows.length > 0) {
+      ));
+      if (res.rows[0]) {
         this.log(`↻ Reusing existing book ${res.rows[0].id} via ISBN10 ${fields.isbn10}`);
         this.setContextLabel(null);
         existingBook = res.rows[0];
@@ -721,16 +895,18 @@ class BookMigrator {
 
   /**
    * Delegates persisted slug allocation to PostgreSQL's canonical function.
+   * @param {string} title
+   * @param {string} bookId
    */
   async allocatePersistedSlug(title, bookId) {
     if (!bookId) {
       throw new Error('bookId is required before generating a book slug');
     }
 
-    const result = await this.client.query(
+    const result = /** @type {QueryResult<SlugRow>} */ (await this.client.query(
       'SELECT public.generate_slug($1, $2::uuid) AS slug',
       [title, bookId]
-    );
+    ));
     const slug = result.rows[0]?.slug;
     if (typeof slug !== 'string' || slug.trim() === '') {
       throw new Error(`PostgreSQL returned a blank slug for book ${bookId}`);
@@ -740,14 +916,17 @@ class BookMigrator {
 
   /**
    * Insert external ID record
+   * @param {string} bookId
+   * @param {string} googleBooksId
+   * @param {BookFields} fields
    */
   async insertExternalId(bookId, googleBooksId, fields) {
-    const existingExternalId = await this.client.query(
+    const existingExternalId = /** @type {QueryResult<IdRow>} */ (await this.client.query(
       `SELECT id FROM book_external_ids
        WHERE source = 'GOOGLE_BOOKS' AND external_id = $1
        LIMIT 1`,
       [googleBooksId]
-    );
+    ));
 
     const externalIdReuse = existingExternalId.rows.length > 0;
 
@@ -758,26 +937,26 @@ class BookMigrator {
     let providerIsbn13 = fields.isbn13;
 
     if (fields.isbn13) {
-      const existingIsbn13 = await this.client.query(
+      const existingIsbn13 = /** @type {QueryResult<ExternalIdRow>} */ (await this.client.query(
         `SELECT external_id FROM book_external_ids
          WHERE source = 'GOOGLE_BOOKS' AND provider_isbn13 = $1
          LIMIT 1`,
         [fields.isbn13]
-      );
-      if (existingIsbn13.rows.length > 0 && existingIsbn13.rows[0].external_id !== googleBooksId) {
+      ));
+      if (existingIsbn13.rows[0] && existingIsbn13.rows[0].external_id !== googleBooksId) {
         this.log(`[INFO] ISBN13 ${fields.isbn13} already linked via external ID ${existingIsbn13.rows[0].external_id}`);
         providerIsbn13 = null; // Don't duplicate the ISBN in external_ids table
       }
     }
 
     if (fields.isbn10) {
-      const existingIsbn10 = await this.client.query(
+      const existingIsbn10 = /** @type {QueryResult<ExternalIdRow>} */ (await this.client.query(
         `SELECT external_id FROM book_external_ids
          WHERE source = 'GOOGLE_BOOKS' AND provider_isbn10 = $1
          LIMIT 1`,
         [fields.isbn10]
-      );
-      if (existingIsbn10.rows.length > 0 && existingIsbn10.rows[0].external_id !== googleBooksId) {
+      ));
+      if (existingIsbn10.rows[0] && existingIsbn10.rows[0].external_id !== googleBooksId) {
         this.log(`[INFO] ISBN10 ${fields.isbn10} already linked via external ID ${existingIsbn10.rows[0].external_id}`);
         providerIsbn10 = null; // Don't duplicate the ISBN in external_ids table
       }
@@ -834,14 +1013,16 @@ class BookMigrator {
 
   /**
    * Insert raw JSON data
+   * @param {string} bookId
+   * @param {StoredBook} bookData
    */
   async insertRawData(bookId, bookData) {
-    const existingRaw = await this.client.query(
+    const existingRaw = /** @type {QueryResult<IdRow>} */ (await this.client.query(
       `SELECT id FROM book_raw_data
        WHERE book_id = $1::uuid AND source = $2
        LIMIT 1`,
       [bookId, 'GOOGLE_BOOKS']
-    );
+    ));
 
     await this.client.query(
       `INSERT INTO book_raw_data (
@@ -865,6 +1046,8 @@ class BookMigrator {
 
   /**
    * Insert image links
+   * @param {string} bookId
+   * @param {VolumeInfo["imageLinks"]} imageLinks
    */
   async insertImageLinks(bookId, imageLinks) {
     if (!imageLinks || Object.keys(imageLinks).length === 0) return;
@@ -883,12 +1066,12 @@ class BookMigrator {
         continue;
       }
 
-      const existingImage = await this.client.query(
+      const existingImage = /** @type {QueryResult<IdRow>} */ (await this.client.query(
         `SELECT id FROM book_image_links
          WHERE book_id = $1::uuid AND image_type = $2
          LIMIT 1`,
         [bookId, imageType]
-      );
+      ));
 
       await this.client.query(
         `INSERT INTO book_image_links (
@@ -912,14 +1095,17 @@ class BookMigrator {
 
   /**
    * Insert dimensions
+   * @param {string} bookId
+   * @param {VolumeInfo["dimensions"]} dimensions
    */
   async insertDimensions(bookId, dimensions) {
     if (!dimensions) return;
 
+    /** @param {string | null | undefined} str */
     const parseValue = (str) => {
       if (!str) return null;
       const match = str.match(/(\d+\.?\d*)/);
-      return match ? parseFloat(match[1]) : null;
+      return match?.[1] ? parseFloat(match[1]) : null;
     };
 
     const height = parseValue(dimensions.height);
@@ -928,12 +1114,12 @@ class BookMigrator {
 
     if (!height && !width && !thickness) return;
 
-    const existingDimensions = await this.client.query(
+    const existingDimensions = /** @type {QueryResult<BookIdRow>} */ (await this.client.query(
       `SELECT book_id FROM book_dimensions
        WHERE book_id = $1::uuid
        LIMIT 1`,
       [bookId]
-    );
+    ));
 
     await this.client.query(
       `INSERT INTO book_dimensions (
@@ -958,17 +1144,20 @@ class BookMigrator {
 
   /**
    * Normalize HTTP URLs to HTTPS for security
+   * @param {string | null} url
    */
   normalizeToHttps(url) {
     if (!url) return url;
     return url.toLowerCase().startsWith('http://') ? `https://${url.slice(7)}` : url;
   }
 
+  /** @param {string} imageType */
   isSupportedImageType(imageType) {
     if (!imageType || typeof imageType !== 'string') return false;
     return SUPPORTED_IMAGE_TYPES.has(imageType.trim());
   }
 
+  /** @param {string} url */
   normalizeAndValidateImageUrl(url) {
     if (!url || typeof url !== 'string') return null;
     const normalized = this.normalizeToHttps(url.trim());
@@ -989,6 +1178,8 @@ class BookMigrator {
 
   /**
    * Insert categories
+   * @param {string} bookId
+   * @param {VolumeInfo["categories"]} categories
    */
   async insertCategories(bookId, categories) {
     if (!categories || categories.length === 0) return;
@@ -997,15 +1188,15 @@ class BookMigrator {
       if (!categoryName?.trim()) continue;
 
       const normalized = normalizeCollectionName(categoryName);
-      const existingCategory = await this.client.query(
+      const existingCategory = /** @type {QueryResult<IdRow>} */ (await this.client.query(
         `SELECT id FROM book_collections
          WHERE collection_type = 'CATEGORY' AND source = 'GOOGLE_BOOKS' AND normalized_name = $1
          LIMIT 1`,
         [normalized]
-      );
+      ));
 
       let collectionId;
-      if (existingCategory.rows.length > 0) {
+      if (existingCategory.rows[0]) {
         collectionId = existingCategory.rows[0].id;
         this.log(`↻ Reusing category collection ${collectionId} (${categoryName})`);
         await this.client.query(
@@ -1015,7 +1206,7 @@ class BookMigrator {
           [categoryName, collectionId]
         );
       } else {
-        const insertedCategory = await this.client.query(
+        const insertedCategory = /** @type {QueryResult<IdRow>} */ (await this.client.query(
           `INSERT INTO book_collections (
             id, collection_type, source, display_name, normalized_name,
             created_at, updated_at
@@ -1024,7 +1215,8 @@ class BookMigrator {
           )
           RETURNING id`,
           [generateNanoId(8), categoryName, normalized]
-        );
+        ));
+        if (!insertedCategory.rows[0]) throw new Error('Category insert returned no row');
         collectionId = insertedCategory.rows[0].id;
         this.log(`✨ Created category collection ${collectionId} (${categoryName})`);
       }
@@ -1043,6 +1235,7 @@ class BookMigrator {
     }
   }
 
+  /** @param {string} bookId @param {BookFields["qualifiers"]} qualifiers */
   async insertQualifierCollections(bookId, qualifiers) {
     if (!qualifiers || Object.keys(qualifiers).length === 0) {
       return;
@@ -1067,15 +1260,15 @@ class BookMigrator {
     const rank = Number.isFinite(qualifierDetails.rank) ? qualifierDetails.rank : (Number.isFinite(qualifierDetails.position) ? qualifierDetails.position : null);
     const weeksOnList = Number.isFinite(qualifierDetails.weeksOnList) ? qualifierDetails.weeksOnList : null;
 
-    const existingCollection = await this.client.query(
+    const existingCollection = /** @type {QueryResult<IdRow>} */ (await this.client.query(
       `SELECT id FROM book_collections
        WHERE collection_type = 'BESTSELLER_LIST' AND source = 'NYT' AND normalized_name = $1
        LIMIT 1`,
       [normalizedList]
-    );
+    ));
 
     let collectionId;
-    if (existingCollection.rows.length > 0) {
+    if (existingCollection.rows[0]) {
       collectionId = existingCollection.rows[0].id;
       this.log(`↻ Reusing NYT qualifier collection ${collectionId} (${displayName})`);
       await this.client.query(
@@ -1087,7 +1280,7 @@ class BookMigrator {
         [normalizedList, displayName, collectionId]
       );
     } else {
-      const inserted = await this.client.query(
+      const inserted = /** @type {QueryResult<IdRow>} */ (await this.client.query(
         `INSERT INTO book_collections (
              id, collection_type, source, provider_list_code, display_name, normalized_name,
              created_at, updated_at
@@ -1096,7 +1289,8 @@ class BookMigrator {
          )
          RETURNING id`,
         [generateNanoId(8), normalizedList, displayName, normalizedList]
-      );
+      ));
+      if (!inserted.rows[0]) throw new Error('NYT qualifier insert returned no row');
       collectionId = inserted.rows[0].id;
       this.log(`✨ Created NYT qualifier collection ${collectionId} (${displayName})`);
     }
@@ -1118,19 +1312,21 @@ class BookMigrator {
 }
 
 class NytListMigrator {
+  /** @param {MigrationQueryClient} client */
   constructor(client, debugMode = false) {
     this.client = client;
     this.debug = debugMode;
   }
 
+  /** @param {string} s3Key @param {string} bodyString @param {number} ordinal */
   async migrateList(s3Key, bodyString, ordinal) {
     console.log(`\n📚 Processing list [#L${ordinal}]: ${s3Key}`);
 
     let listJson;
     try {
-      listJson = JSON.parse(bodyString);
+      listJson = /** @type {NytListPayload} */ (JSON.parse(bodyString));
     } catch (error) {
-      console.error(`   ❌ Failed to parse NYT list JSON (${s3Key}): ${error.message}`);
+      console.error(`   ❌ Failed to parse NYT list JSON (${s3Key}): ${error instanceof Error ? error.message : String(error)}`);
       throw error;
     }
 
@@ -1182,11 +1378,12 @@ class NytListMigrator {
     console.log(`   ✅ [#L${ordinal}] Linked ${linked} book(s); ${skipped} skipped (missing canonical entry).`);
   }
 
+  /** @param {NytCollectionSnapshot} snapshot */
   async upsertCollection({ providerListId, listCode, normalizedList, displayName, description, bestsellersDate, publishedDate, rawJson, ordinal }) {
     const insertId = generateNanoId(8);
     let _inserted = false;
 
-    const insertResult = await this.client.query(
+    const insertResult = /** @type {QueryResult<IdRow>} */ (await this.client.query(
       `INSERT INTO book_collections (
           id, collection_type, source, provider_list_id, provider_list_code,
           display_name, normalized_name, description, bestsellers_date, published_date,
@@ -1198,21 +1395,21 @@ class NytListMigrator {
       ON CONFLICT (source, provider_list_code, published_date) DO NOTHING
       RETURNING id`,
       [insertId, providerListId, listCode, displayName, normalizedList, description, bestsellersDate, publishedDate, rawJson]
-    );
+    ));
 
     let collectionId;
-    if (insertResult.rowCount > 0) {
+    if (insertResult.rows[0]) {
       _inserted = true;
       collectionId = insertResult.rows[0].id;
       console.log(`   ✨ [#L${ordinal}] Created bestseller collection ${displayName} (${listCode}) → ${collectionId}`);
     } else {
-      const existing = await this.client.query(
+      const existing = /** @type {QueryResult<IdRow>} */ (await this.client.query(
         `SELECT id FROM book_collections
          WHERE source = 'NYT' AND provider_list_code = $1 AND published_date = $2::date
          LIMIT 1`,
         [listCode, publishedDate]
-      );
-      if (existing.rowCount === 0) {
+      ));
+      if (existing.rowCount === 0 || !existing.rows[0]) {
         throw new Error(`Unable to resolve collection id for list ${listCode} (${publishedDate}).`);
       }
       collectionId = existing.rows[0].id;
@@ -1236,6 +1433,12 @@ class NytListMigrator {
     return collectionId;
   }
 
+  /**
+   * @param {string} collectionId
+   * @param {string | null} normalizedList
+   * @param {NytBookEntry} bookNode
+   * @param {string} ordinalLabel
+   */
   async upsertMembership(collectionId, normalizedList, bookNode, ordinalLabel) {
     const isbn13 = sanitizeIsbn(bookNode.primary_isbn13 || bookNode.primaryIsbn13);
     const isbn10 = sanitizeIsbn(bookNode.primary_isbn10 || bookNode.primaryIsbn10);
@@ -1255,7 +1458,7 @@ class NytListMigrator {
     const rawItemJson = JSON.stringify(bookNode);
 
     const membershipId = generateNanoId(12);
-    const insertResult = await this.client.query(
+    const insertResult = /** @type {QueryResult<IdRow> & {rowCount: number}} */ (await this.client.query(
       `INSERT INTO book_collections_join (
           id, collection_id, book_id, position, weeks_on_list, rank_last_week,
           peak_position, provider_isbn13, provider_isbn10, provider_book_ref,
@@ -1266,7 +1469,7 @@ class NytListMigrator {
        ON CONFLICT (collection_id, book_id) DO NOTHING
        RETURNING id`,
       [membershipId, collectionId, canonicalId, rank ?? null, weeksOnList ?? null, rankLastWeek ?? null, peakPosition ?? null, isbn13, isbn10, providerRef, rawItemJson]
-    );
+    ));
 
     if (insertResult.rowCount > 0) {
       console.log(`   ✨ [#L${ordinalLabel}] Added book ${canonicalId} to NYT ${normalizedList} (rank ${rank ?? 'n/a'})`);
@@ -1292,37 +1495,38 @@ class NytListMigrator {
     return true;
   }
 
+  /** @param {string | null} isbn13 @param {string | null} isbn10 */
   async resolveCanonicalBookId(isbn13, isbn10) {
     if (isbn13) {
-      const bookByIsbn13 = await this.client.query('SELECT id FROM books WHERE isbn13 = $1 LIMIT 1', [isbn13]);
-      if (bookByIsbn13.rowCount > 0) {
+      const bookByIsbn13 = /** @type {QueryResult<IdRow>} */ (await this.client.query('SELECT id FROM books WHERE isbn13 = $1 LIMIT 1', [isbn13]));
+      if (bookByIsbn13.rows[0]) {
         return bookByIsbn13.rows[0].id;
       }
-      const externalByIsbn13 = await this.client.query(
+      const externalByIsbn13 = /** @type {QueryResult<BookIdRow>} */ (await this.client.query(
         `SELECT book_id FROM book_external_ids
          WHERE provider_isbn13 = $1 OR external_id = $1
          ORDER BY created_at DESC
          LIMIT 1`,
         [isbn13]
-      );
-      if (externalByIsbn13.rowCount > 0) {
+      ));
+      if (externalByIsbn13.rows[0]) {
         return externalByIsbn13.rows[0].book_id;
       }
     }
 
     if (isbn10) {
-      const bookByIsbn10 = await this.client.query('SELECT id FROM books WHERE isbn10 = $1 LIMIT 1', [isbn10]);
-      if (bookByIsbn10.rowCount > 0) {
+      const bookByIsbn10 = /** @type {QueryResult<IdRow>} */ (await this.client.query('SELECT id FROM books WHERE isbn10 = $1 LIMIT 1', [isbn10]));
+      if (bookByIsbn10.rows[0]) {
         return bookByIsbn10.rows[0].id;
       }
-      const externalByIsbn10 = await this.client.query(
+      const externalByIsbn10 = /** @type {QueryResult<BookIdRow>} */ (await this.client.query(
         `SELECT book_id FROM book_external_ids
          WHERE provider_isbn10 = $1 OR external_id = $1
          ORDER BY created_at DESC
          LIMIT 1`,
         [isbn10]
-      );
-      if (externalByIsbn10.rowCount > 0) {
+      ));
+      if (externalByIsbn10.rows[0]) {
         return externalByIsbn10.rows[0].book_id;
       }
     }
@@ -1331,12 +1535,15 @@ class NytListMigrator {
   }
 }
 
+/** @param {{s3Client: Pick<S3Client, 'send'>, bucket: string, batchSize: number, migrator: NytListMigrator}} options */
 async function migrateNytLists({ s3Client, bucket, batchSize, migrator }) {
+  /** @type {string | undefined | null} */
   let continuationToken = null;
   let processed = 0;
   let errors = 0;
 
   do {
+    /** @type {import("@aws-sdk/client-s3").ListObjectsV2CommandInput} */
     const listParams = { Bucket: bucket, Prefix: 'lists/nyt/', MaxKeys: batchSize };
     if (continuationToken) {
       listParams.ContinuationToken = continuationToken;
@@ -1350,6 +1557,7 @@ async function migrateNytLists({ s3Client, bucket, batchSize, migrator }) {
 
     for (const obj of result.Contents) {
       const key = obj.Key;
+      if (key === undefined) throw new Error('S3 object listing returned no key');
       if (!key.endsWith('.json')) {
         continue;
       }
@@ -1366,8 +1574,8 @@ async function migrateNytLists({ s3Client, bucket, batchSize, migrator }) {
         await migrator.migrateList(key, bodyString, ordinal);
         processed += 1;
       } catch (error) {
-        console.error(`❌ Failed to process NYT list ${key}: ${error.message}`);
-        if (migrator.debug && error.stack) {
+        console.error(`❌ Failed to process NYT list ${key}: ${error instanceof Error ? error.message : String(error)}`);
+        if (migrator.debug && error instanceof Error && error.stack) {
           console.error(error.stack);
         }
         errors += 1;
@@ -1384,9 +1592,12 @@ async function migrateNytLists({ s3Client, bucket, batchSize, migrator }) {
 // MAIN MIGRATION LOGIC
 // ============================================================================
 
+/** @param {import("@aws-sdk/client-s3").GetObjectCommandOutput["Body"]} stream @param {S3ObjectMetadata} [options] */
 async function streamToString(stream, options = {}) {
+  if (stream === undefined) throw new Error('S3 object has no body');
+  // This CLI uses the SDK's Node transport, which streams bytes rather than browser blobs.
   const chunks = [];
-  for await (const chunk of stream) {
+  for await (const chunk of /** @type {AsyncIterable<Uint8Array | string>} */ (stream)) {
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
   }
 
@@ -1405,7 +1616,7 @@ async function streamToString(stream, options = {}) {
     try {
       buffer = zlib.gunzipSync(buffer);
     } catch (err) {
-      throw new Error(`Unable to gunzip S3 object ${key}: ${err.message}`);
+      throw new Error(`Unable to gunzip S3 object ${key}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -1425,8 +1636,8 @@ function loadEnvFile() {
       }
     });
   } catch (error) {
-    if (error.code !== 'ENOENT') {
-      console.warn(`[WARN] Failed to read .env file: ${error.message}`);
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+      console.warn(`[WARN] Failed to read .env file: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 }
@@ -1452,7 +1663,7 @@ async function migrate() {
   const pgClient = new Client(dbParams);
   await pgClient.connect();
 
-  const s3Client = new S3Client({
+  const s3Client = new (/** @type {new (config: MigrationS3Config) => S3Client} */ (S3Client))({
     endpoint: process.env.S3_SERVER_URL,
     credentials: {
       accessKeyId: process.env.S3_ACCESS_KEY_ID,
@@ -1472,9 +1683,11 @@ async function migrate() {
   let processedLists = 0;
   let skipped = 0;
   let errors = 0;
+  /** @type {string | undefined | null} */
   let continuationToken = null;
 
   do {
+    /** @type {import("@aws-sdk/client-s3").ListObjectsV2CommandInput} */
     const listParams = { Bucket: s3Bucket, Prefix: CONFIG.PREFIX, MaxKeys: CONFIG.BATCH_SIZE };
     if (continuationToken) {
       listParams.ContinuationToken = continuationToken;
@@ -1486,6 +1699,7 @@ async function migrate() {
 
     for (const obj of result.Contents) {
       const key = obj.Key;
+      if (key === undefined) throw new Error('S3 object listing returned no key');
       if (!key.endsWith('.json')) continue;
 
       // Only apply skip/limit logic to canonical book objects
@@ -1518,10 +1732,9 @@ async function migrate() {
           const books = jsonParser.parse(bodyString, key);
           console.log(`   Found ${books.length} unique book(s)`);
 
-          let baseId = key.split('/').pop().replace('.json', '');
+          const baseId = key.slice(key.lastIndexOf('/') + 1).replace('.json', '');
 
-          for (let i = 0; i < books.length; i++) {
-            const book = books[i];
+          for (const [i, book] of books.entries()) {
             const googleBooksId = books.length > 1 ? `${baseId}_${i}` : baseId;
             const bookOrdinalLabel = books.length > 1 ? `${recordIndex}.${i + 1}` : `${recordIndex}`;
 
@@ -1533,8 +1746,8 @@ async function migrate() {
               console.log(`   ✅ [#${bookOrdinalLabel}] Migrated: ${result.title} (${result.bookId})`);
             } catch (e) {
               await pgClient.query('ROLLBACK');
-              console.error(`   ❌ Failed: ${e.message}`);
-              if (CONFIG.DEBUG_MODE) {
+              console.error(`   ❌ Failed: ${e instanceof Error ? e.message : String(e)}`);
+              if (CONFIG.DEBUG_MODE && e instanceof Error) {
                 console.error(e.stack);
               }
               errors++;
@@ -1545,7 +1758,7 @@ async function migrate() {
         }
 
       } catch (e) {
-        console.error(`❌ Failed to process ${key}: ${e.message}`);
+        console.error(`❌ Failed to process ${key}: ${e instanceof Error ? e.message : String(e)}`);
         errors++;
       }
     }

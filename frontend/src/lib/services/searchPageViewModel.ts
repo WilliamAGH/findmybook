@@ -19,7 +19,6 @@ import {
   type SortOption,
   type TimeWindow,
 } from "$lib/services/searchConfig";
-import type { BookCardDisplay } from "$lib/components/BookCard.svelte";
 import type { SearchHit } from "$lib/validation/schemas";
 
 const EXPLORE_DEFAULT_QUERY_PARAMS: ReadonlyArray<readonly [string, string]> = [
@@ -197,7 +196,7 @@ export function buildSearchRouteUrl(args: BuildSearchRouteUrlArgs): string {
   return `${url.pathname}${url.search}`;
 }
 
-export function mapSearchHitToBookCard(hit: SearchHit): BookCardDisplay {
+export function mapSearchHitToBookCard(hit: SearchHit) {
   const authors = hit.authors.map((author) => author.name).filter((name) => name.length > 0);
   return {
     id: hit.id,

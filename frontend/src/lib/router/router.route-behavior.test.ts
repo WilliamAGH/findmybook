@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { getRouteManifestMock } = vi.hoisted(() => ({
-  getRouteManifestMock: vi.fn(),
+  getRouteManifestMock: vi.fn<typeof import("$lib/services/pages").getRouteManifest>(),
 }));
 
 vi.mock("$lib/services/pages", () => ({
@@ -20,7 +20,11 @@ import { pageFromStartIndex, startIndexFromPage } from "$lib/services/searchConf
 
 beforeEach(() => {
   getRouteManifestMock.mockReset();
-  getRouteManifestMock.mockResolvedValue((window as Window & { __FMB_ROUTE_MANIFEST__?: unknown }).__FMB_ROUTE_MANIFEST__);
+  const manifest = window.__FMB_ROUTE_MANIFEST__;
+  if (manifest === undefined) {
+    throw new Error("Expected the route manifest fixture from Vitest setup");
+  }
+  getRouteManifestMock.mockResolvedValue(manifest);
   window.history.replaceState(null, "", "/");
 });
 
@@ -105,9 +109,8 @@ describe("search pagination conversion helpers", () => {
 
 describe("route manifest bootstrap", () => {
   it("shouldThrowWhenManifestMissingAndApiRequestFails", async () => {
-    const routeManifestWindow = window as Window & { __FMB_ROUTE_MANIFEST__?: unknown };
-    const originalManifest = routeManifestWindow.__FMB_ROUTE_MANIFEST__;
-    routeManifestWindow.__FMB_ROUTE_MANIFEST__ = undefined;
+    const originalManifest = Object.getOwnPropertyDescriptor(window, "__FMB_ROUTE_MANIFEST__");
+    delete window.__FMB_ROUTE_MANIFEST__;
     getRouteManifestMock.mockRejectedValueOnce(new Error("manifest unavailable"));
 
     try {
@@ -115,7 +118,11 @@ describe("route manifest bootstrap", () => {
       const isolatedRouter = await import("$lib/router/router");
       await expect(isolatedRouter.initializeRouteManifest()).rejects.toThrow("Route manifest unavailable");
     } finally {
-      routeManifestWindow.__FMB_ROUTE_MANIFEST__ = originalManifest;
+      if (originalManifest !== undefined) {
+        Object.defineProperty(window, "__FMB_ROUTE_MANIFEST__", originalManifest);
+      } else {
+        delete window.__FMB_ROUTE_MANIFEST__;
+      }
       vi.resetModules();
     }
   });

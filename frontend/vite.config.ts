@@ -26,13 +26,13 @@ export default defineConfig(({ mode }) => ({
     emptyOutDir: true,
     sourcemap: true,
     cssCodeSplit: false,
-    rollupOptions: {
+    rolldownOptions: {
       input: resolve(ROOT_DIR, "src/main.ts"),
       output: {
         entryFileNames: "app.js",
         chunkFileNames: "chunks/[name]-[hash].js",
         assetFileNames: (assetInfo) =>
-          assetInfo.name?.endsWith(".css") ? "app.css" : "assets/[name]-[hash][extname]",
+          assetInfo.names[0]?.endsWith(".css") ? "app.css" : "assets/[name]-[hash][extname]",
       },
     },
   },

@@ -4,6 +4,7 @@
   import BookCard, { type BookCardDisplay } from "$lib/components/BookCard.svelte";
   import { getHomePagePayload } from "$lib/services/pages";
   import type { TimeWindow } from "$lib/services/searchConfig";
+  import type { BookCard as ApiBookCard } from "$lib/validation/schemas";
   import { Search, Info } from "@lucide/svelte";
 
   let loading = $state(true);
@@ -21,17 +22,7 @@
     { value: "all", label: "All Time" },
   ];
 
-  function toDisplayCard(payload: {
-    id: string;
-    slug?: string | null;
-    title: string;
-    authors?: string[];
-    cover_url?: string | null;
-    fallback_cover_url?: string | null;
-    average_rating?: number | null;
-    ratings_count?: number | null;
-    tags?: Record<string, unknown>;
-  }): BookCardDisplay {
+  function toDisplayCard(payload: ApiBookCard): BookCardDisplay {
     return {
       id: payload.id,
       slug: payload.slug ?? payload.id,

@@ -1,15 +1,17 @@
-const nodeBuiltin = (moduleName) => `node:${moduleName}`;
-const { default: assert } = await import(/* @vite-ignore */ nodeBuiltin("assert/strict"));
+/// <reference types="node" />
+/** @import { MigrationQueryClient } from "./migrate-s3-to-db-v2.js" */
+/** @import { PsqlInvocation } from "./postgres-connection-config.js" */
+/** @typedef {{statement: string, parameters: NonNullable<Parameters<MigrationQueryClient["query"]>[1]>}} QueryCall */
 
-const { describe, it } = process.env.VITEST
-  ? await import("vitest")
-  : await import(/* @vite-ignore */ nodeBuiltin("test"));
+/** @type {typeof import("node:assert/strict")} */
+const assert = process.getBuiltinModule("node:assert/strict");
 
 if (process.env.VITEST) {
+  const { describe, it } = await import("vitest");
   describe("migrate-s3-to-db-v2 operational tests", () => {
     it("should_RunOperationalImportsUnderNode_When_VitestUsesHappyDom", async () => {
-      const { execFileSync } = await import(/* @vite-ignore */ nodeBuiltin("child_process"));
-      const { fileURLToPath } = await import(/* @vite-ignore */ nodeBuiltin("url"));
+      const { execFileSync } = process.getBuiltinModule("node:child_process");
+      const { fileURLToPath } = process.getBuiltinModule("node:url");
       const nodeTestEnvironment = { ...process.env };
       delete nodeTestEnvironment.VITEST;
 
@@ -21,6 +23,7 @@ if (process.env.VITEST) {
     });
   });
 } else {
+  const { describe, it } = process.getBuiltinModule("node:test");
   const { BookMigrator, JsonParser } = await import("./migrate-s3-to-db-v2.js");
   const {
     buildPsqlInvocation,
@@ -33,7 +36,9 @@ if (process.env.VITEST) {
     it("should_DelegateDistinctIdentitySlugsToPostgres_When_TitlesMatch", async () => {
       const firstBookId = "01989d24-0000-7000-8000-000000000001";
       const secondBookId = "01989d24-0000-7000-8000-000000000002";
+      /** @type {QueryCall[]} */
       const databaseCalls = [];
+      /** @type {MigrationQueryClient} */
       const client = {
         query: async (statement, parameters = []) => {
           databaseCalls.push({ statement, parameters });
@@ -73,7 +78,9 @@ if (process.env.VITEST) {
     });
 
     it("should_InsertDistinctIdentitySlugs_When_SameTitleUsesDistinctExternalIds", async () => {
+      /** @type {QueryCall[]} */
       const databaseCalls = [];
+      /** @type {MigrationQueryClient} */
       const client = {
         query: async (statement, parameters = []) => {
           databaseCalls.push({ statement, parameters });
@@ -91,8 +98,8 @@ if (process.env.VITEST) {
 
       assert.equal(bookInserts.length, 2);
       assert.notEqual(firstBookId, secondBookId);
-      assert.equal(bookInserts[0].parameters[10], `database-owned-${firstBookId}`);
-      assert.equal(bookInserts[1].parameters[10], `database-owned-${secondBookId}`);
+      assert.equal(bookInserts[0]?.parameters[10], `database-owned-${firstBookId}`);
+      assert.equal(bookInserts[1]?.parameters[10], `database-owned-${secondBookId}`);
       assert.equal(
         databaseCalls.filter(({ statement }) => statement.includes("public.generate_slug")).length,
         2,
@@ -111,7 +118,10 @@ if (process.env.VITEST) {
         ],
       }), "provider-records.json");
 
-      assert.deepEqual(records.map(({ id }) => id), ["provider-volume-one", "provider-volume-two"]);
+      assert.deepEqual(records.map(record => {
+        assert.ok(record && typeof record === "object" && "id" in record, "Expected a provider record with an ID");
+        return record.id;
+      }), ["provider-volume-one", "provider-volume-two"]);
     });
 
     it("should_CoalesceDuplicateProviderRecords_When_ExternalIdsMatch", () => {
@@ -124,7 +134,9 @@ if (process.env.VITEST) {
       }), "duplicate-provider-records.json");
 
       assert.equal(records.length, 1);
-      assert.equal(records[0].id, "provider-volume-one");
+      const [record] = records;
+      assert.ok(record && typeof record === "object" && "id" in record, "Expected a provider record with an ID");
+      assert.equal(record.id, "provider-volume-one");
     });
   });
 
@@ -170,6 +182,7 @@ if (process.env.VITEST) {
       assert.equal(config.database, "postgres");
       assert.equal(config.user, "postgres.something");
       assert.equal(config.password, "[YOUR-PASSWORD]");
+      assert.ok(typeof config.ssl === "object", "Expected verified PostgreSQL TLS settings");
       assert.equal(config.ssl.rejectUnauthorized, true);
       assert.equal(typeof config.ssl.checkServerIdentity, "function");
     });
@@ -197,6 +210,7 @@ if (process.env.VITEST) {
     it("should_VerifyTls_When_RemoteUrlOmitsSslMode", () => {
       const config = parsePostgresUrl("postgres://user:password@db.example.test/books", {});
 
+      assert.ok(typeof config.ssl === "object", "Expected verified PostgreSQL TLS settings");
       assert.equal(config.ssl.rejectUnauthorized, true);
       assert.equal(typeof config.ssl.checkServerIdentity, "function");
     });
@@ -204,13 +218,20 @@ if (process.env.VITEST) {
     it("should_VerifyCertificateIdentityAgainstRemoteIp_When_PgOmitsServerName", () => {
       const config = parsePostgresUrl("postgres://user:password@192.0.2.10/books", {});
 
+      assert.ok(typeof config.ssl === "object", "Expected verified PostgreSQL TLS settings");
+      /** @type {import("node:tls").PeerCertificate} */
+      const certificate = {
+        subjectaltname: "IP Address:192.0.2.10",
+        subject: {}, issuer: {}, ca: false, raw: Buffer.alloc(0), valid_from: "", valid_to: "",
+        serialNumber: "", fingerprint: "", fingerprint256: "", fingerprint512: "",
+      };
       assert.equal(
-        config.ssl.checkServerIdentity(undefined, { subjectaltname: "IP Address:192.0.2.10" }),
+        config.ssl.checkServerIdentity(undefined, certificate),
         undefined,
       );
       const identityError = config.ssl.checkServerIdentity(
         undefined,
-        { subjectaltname: "IP Address:192.0.2.11" },
+        { ...certificate, subjectaltname: "IP Address:192.0.2.11" },
       );
       assert.equal(identityError?.code, "ERR_TLS_CERT_ALTNAME_INVALID");
     });
@@ -253,6 +274,7 @@ if (process.env.VITEST) {
       assert.throws(
         () => parsePostgresUrl(malformedUrl),
         (error) => {
+          assert.ok(error instanceof Error, "Expected an error for malformed authority");
           assert.equal(error.message, "PostgreSQL URL is not valid");
           assert.equal(String(error).includes("topsecret"), false);
           return true;
@@ -279,8 +301,8 @@ if (process.env.VITEST) {
 
   describe("buildPsqlInvocation", () => {
     it("should_UseCanonicalRunnerWithNoDirectPsql_When_MakeRecipesNeedPostgres", async () => {
-      const { readFileSync } = await import(/* @vite-ignore */ nodeBuiltin("fs"));
-      const { fileURLToPath } = await import(/* @vite-ignore */ nodeBuiltin("url"));
+      const { readFileSync } = process.getBuiltinModule("node:fs");
+      const { fileURLToPath } = process.getBuiltinModule("node:url");
       const makeRecipePaths = [
         fileURLToPath(new URL("../../Makefile", import.meta.url)),
         fileURLToPath(new URL("../../backfill-ai-seo.mk", import.meta.url)),
@@ -346,9 +368,11 @@ if (process.env.VITEST) {
     });
 
     it("should_SpawnPsqlWithPreservedArguments_When_RunningTheCli", async () => {
-      const { EventEmitter } = await import(/* @vite-ignore */ nodeBuiltin("events"));
+      const { EventEmitter } = process.getBuiltinModule("node:events");
       const psqlArguments = ["--command", "SELECT current_user"];
+      /** @type {import("node:events").EventEmitter<{exit: [number | null, NodeJS.Signals | null], error: [Error]}>} */
       const spawnedChild = new EventEmitter();
+      /** @type {PsqlInvocation | undefined} */
       let receivedInvocation;
 
       const exitCode = await runPsql({
@@ -366,6 +390,7 @@ if (process.env.VITEST) {
       });
 
       assert.equal(exitCode, 0);
+      assert.ok(receivedInvocation, "Expected the psql subprocess to be invoked");
       assert.equal(receivedInvocation.command, "psql");
       assert.deepEqual(receivedInvocation.arguments, psqlArguments);
       assert.equal(receivedInvocation.options.stdio, "inherit");

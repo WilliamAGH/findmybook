@@ -30,7 +30,7 @@ describe("structuredDataHead", () => {
 
     const scripts = document.head.querySelectorAll<HTMLScriptElement>(MANAGED_JSON_LD_SELECTOR);
     expect(scripts).toHaveLength(1);
-    expect(scripts[0].textContent).toBe('{"@context":"https://schema.org","@type":"Book"}');
+    expect(scripts[0]?.textContent).toBe('{"@context":"https://schema.org","@type":"Book"}');
   });
 
   it("should_ReUseServerScript_When_UnmanagedScriptAlreadyExists", () => {
@@ -53,7 +53,7 @@ describe("structuredDataHead", () => {
 
     const scripts = document.head.querySelectorAll<HTMLScriptElement>(MANAGED_JSON_LD_SELECTOR);
     expect(scripts).toHaveLength(1);
-    expect(scripts[0].textContent).toBe('{"@type":"WebPage"}');
+    expect(scripts[0]?.textContent).toBe('{"@type":"WebPage"}');
   });
 
   it("should_RemoveManagedScript_When_PayloadIsInvalidOrEmpty", () => {

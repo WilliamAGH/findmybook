@@ -61,9 +61,9 @@ describe("mergeSearchHits", () => {
 
     expect(merged).toHaveLength(1);
     expect(merged[0]).toBe(existing);
-    expect(merged[0].title).toBe("Backend Title");
-    expect(merged[0].relevanceScore).toBe(5);
-    expect(merged[0].cover?.preferredUrl).toBe("https://cdn.example.com/backend.jpg");
+    expect(merged[0]?.title).toBe("Backend Title");
+    expect(merged[0]?.relevanceScore).toBe(5);
+    expect(merged[0]?.cover?.preferredUrl).toBe("https://cdn.example.com/backend.jpg");
   });
 
   it("should_AppendDistinctHits_When_IncomingIdentifierIsNew", () => {
@@ -188,6 +188,6 @@ describe("normalizeRealtimeSearchHits", () => {
         publisher: null,
       },
     });
-    expect(normalizedHits[0].cover?.displayUrl).toBeNull();
+    expect(normalizedHits[0]?.cover?.displayUrl).toBeNull();
   });
 });

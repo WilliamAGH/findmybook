@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import tls from "node:tls";
@@ -49,6 +50,7 @@ const SUPPORTED_SSL_MODES = new Set([
   "disable",
 ]);
 
+/** @param {NodeJS.ProcessEnv} environment @param {readonly string[]} variableNames */
 function configuredEnvironmentValue(environment, variableNames) {
   for (const variableName of variableNames) {
     const environmentValue = environment[variableName];
@@ -60,6 +62,7 @@ function configuredEnvironmentValue(environment, variableNames) {
   return undefined;
 }
 
+/** @param {string} encodedComponent @param {string} componentName */
 function decodePostgresUrlComponent(encodedComponent, componentName) {
   try {
     return decodeURIComponent(encodedComponent);
@@ -71,6 +74,7 @@ function decodePostgresUrlComponent(encodedComponent, componentName) {
   }
 }
 
+/** @param {string} postgresUrl */
 function parsePostgresUri(postgresUrl) {
   if (!URL.canParse(postgresUrl)) {
     // Node's ERR_INVALID_URL carries the original input, including credentials.
@@ -80,6 +84,7 @@ function parsePostgresUri(postgresUrl) {
   return new URL(postgresUrl);
 }
 
+/** @param {string} hostname */
 function normalizedPostgresHost(hostname) {
   const normalizedHostname = hostname.toLowerCase();
   if (normalizedHostname.startsWith("[") && normalizedHostname.endsWith("]")) {
@@ -105,6 +110,7 @@ export function resolvePostgresUrl(environment = process.env) {
 
 /**
  * Converts the documented JDBC PostgreSQL URL form into a URI Node and libpq can use.
+ * @param {unknown} postgresUrl
  */
 export function toPostgresUrl(postgresUrl) {
   if (typeof postgresUrl !== "string" || postgresUrl.trim().length === 0) {
@@ -129,6 +135,7 @@ export function resolvePostgresCredentials(environment = process.env) {
 
 /**
  * Parses the migration datasource while requiring verified TLS off loopback.
+ * @param {string | undefined} [postgresUrl]
  */
 export function parsePostgresUrl(postgresUrl, environment = process.env) {
   const resolvedPostgresUrl = postgresUrl || resolvePostgresUrl(environment);
@@ -150,8 +157,11 @@ export function parsePostgresUrl(postgresUrl, environment = process.env) {
     throw new Error(`Unsupported PostgreSQL sslmode: ${sslMode}`);
   }
 
+  /** @type {false | {rejectUnauthorized: true, checkServerIdentity: (_servername: string | undefined, certificate: import("node:tls").PeerCertificate) => NodeJS.ErrnoException | undefined, ca?: Buffer}} */
   let ssl;
+  /** @type {"disable" | "verify-full"} */
   let psqlSslMode;
+  /** @type {string | undefined} */
   let rootCertificatePath;
   if (sslMode === "disable") {
     if (!LOOPBACK_HOSTS.has(host)) {
@@ -184,8 +194,19 @@ export function parsePostgresUrl(postgresUrl, environment = process.env) {
   };
 }
 
+/** @typedef {ReturnType<typeof parsePostgresUrl>} PostgresConnection */
+/** @typedef {ReturnType<typeof buildPsqlInvocation>} PsqlInvocation */
+/**
+ * @typedef {{
+ *   once(event: "error", listener: (error: Error) => void): void;
+ *   once(event: "exit", listener: (exitCode: number | null, signal: NodeJS.Signals | null) => void): void;
+ * }} PsqlChild
+ */
+/** @typedef {(command: PsqlInvocation["command"], arguments_: PsqlInvocation["arguments"], options: PsqlInvocation["options"]) => PsqlChild} PsqlSpawn */
+
 /**
  * Produces the only connection environment inherited by the psql subprocess.
+ * @param {PostgresConnection} connection
  */
 export function buildPsqlEnvironment(connection, environment = process.env) {
   const psqlEnvironment = { ...environment };
@@ -215,6 +236,9 @@ export function buildPsqlEnvironment(connection, environment = process.env) {
 
 /**
  * Builds a psql subprocess invocation without serializing credentials into argv.
+ * @param {readonly string[]} psqlArguments
+ * @param {PostgresConnection} connection
+ * @returns {{command: "psql", arguments: string[], options: {env: NodeJS.ProcessEnv, stdio: "inherit"}}}
  */
 export function buildPsqlInvocation(psqlArguments, connection, environment = process.env) {
   return {
@@ -229,6 +253,10 @@ export function buildPsqlInvocation(psqlArguments, connection, environment = pro
 
 /**
  * Starts psql using the application datasource and preserves caller-provided psql arguments.
+ * @param {readonly string[]} psqlArguments
+ * @param {PostgresConnection} connection
+ * @param {NodeJS.ProcessEnv} [environment]
+ * @param {PsqlSpawn} [spawnProcess]
  */
 export function spawnPsql(psqlArguments, connection, environment = process.env, spawnProcess = spawn) {
   const invocation = buildPsqlInvocation(psqlArguments, connection, environment);
@@ -237,6 +265,8 @@ export function spawnPsql(psqlArguments, connection, environment = process.env, 
 
 /**
  * Runs psql and resolves with its exit code so the CLI forwards failures unchanged.
+ * @param {{psqlArguments?: readonly string[], environment?: NodeJS.ProcessEnv, spawnProcess?: PsqlSpawn}} [options]
+ * @returns {Promise<number>}
  */
 export async function runPsql({
   psqlArguments = process.argv.slice(2),
@@ -267,8 +297,12 @@ if (runsAsScript()) {
     exitCode => {
       process.exitCode = exitCode;
     },
+    /** @param {unknown} error */
     error => {
-      console.error(error.message);
+      const message = error != null && (typeof error === "object" || typeof error === "function") && "message" in error
+        ? error.message
+        : undefined;
+      console.error(message);
       process.exitCode = 1;
     },
   );

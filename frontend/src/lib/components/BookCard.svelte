@@ -6,7 +6,7 @@
     slug: string | null;
     title: string;
     authors: string[];
-    description?: string | null;
+    description?: string | null | undefined;
     coverUrl?: string | null;
     fallbackCoverUrl?: string | null;
     averageRating?: number | null;

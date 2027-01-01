@@ -13,6 +13,7 @@
       "specifier": "../node_modules/eslint-plugin-zod/dist/index.cjs"
     }
   ],
+  "options": { "typeAware": true },
   "env": {
     "browser": true,
     "node": true
@@ -29,6 +30,16 @@
     "import/no-duplicates": "error",
 
     "typescript/no-explicit-any": "error",
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-return": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-floating-promises": ["error", { "allowForKnownSafeCalls": [{ "from": "package", "package": "node:test", "name": ["test", "describe", "it", "suite"] }] }],
+    "typescript/no-misused-promises": ["error", { "checksVoidReturn": { "attributes": false } }],
+    "typescript/switch-exhaustiveness-check": ["error", { "considerDefaultExhaustiveForUnions": true }],
+    "typescript/no-deprecated": "error",
+    "typescript/ban-ts-comment": "error",
     "typescript/no-non-null-assertion": "warn",
     "typescript/no-unsafe-type-assertion": "warn",
 
@@ -69,9 +80,7 @@
         "../src/test/**/*"
       ],
       "rules": {
-        "typescript/no-explicit-any": "off",
         "typescript/no-unsafe-type-assertion": "off",
-        "typescript/no-floating-promises": "off",
         "vitest/no-disabled-tests": "off",
         "vitest/no-conditional-expect": "off",
         "vitest/expect-expect": "off",

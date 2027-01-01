@@ -25,7 +25,7 @@
 
     try {
       payload = await getSitemapPayload(currentView, currentLetter, currentPage);
-      openAuthorId = payload.authors.length > 0 ? payload.authors[0].authorId : null;
+      openAuthorId = payload.authors[0]?.authorId ?? null;
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : "Unable to load sitemap";
       payload = null;
