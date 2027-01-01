@@ -1,0 +1,19 @@
+diff --git a/types/index.d.ts b/types/index.d.ts
+index 3f71d44177e680846b69830e8219237322f9da9b..960b4b71864920b111d382177f47584bbf65ae9e 100644
+--- a/types/index.d.ts
++++ b/types/index.d.ts
+@@ -3196,14 +3196,6 @@ declare module 'svelte/types/compiler/interfaces' {
+ 	};
+ 
+ 	export {};
+-}declare module '*.svelte' {
+-	// use prettier-ignore for a while because of https://github.com/sveltejs/language-tools/commit/026111228b5814a9109cc4d779d37fb02955fb8b
+-	// prettier-ignore
+-	import { SvelteComponent } from 'svelte'
+-	import { LegacyComponentType } from 'svelte/legacy';
+-	const Comp: LegacyComponentType;
+-	type Comp = SvelteComponent;
+-	export default Comp;
+ }
+ 
+ /**

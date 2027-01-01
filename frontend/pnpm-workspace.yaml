@@ -38,3 +38,9 @@ minimumReleaseAgeExclude:
   - "@tsrs/win32-arm64@7.1.2"
   - "@tsrs/win32-x64@7.1.2"
   - tsrs@7.1.2
+
+# svelte-check-native blanks this `declare module '*.svelte'` block inside node_modules, and the
+# global virtual store shares that file with every checkout on the machine. Removing the block here
+# leaves it nothing to rewrite; src/svelte-modules.d.ts types component imports for the other lanes.
+patchedDependencies:
+  svelte: patches/svelte.patch

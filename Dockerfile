@@ -43,6 +43,7 @@ RUN ./gradlew dependencies --no-daemon -q
 # so the image install keeps a per-project virtual store instead of linking into the shared one.
 ENV pnpm_config_virtual_store_type=project
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./frontend/
+COPY frontend/patches ./frontend/patches
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
     --mount=type=cache,id=corepack-${TARGETARCH},target=/root/.cache/node/corepack \
     corepack enable \
