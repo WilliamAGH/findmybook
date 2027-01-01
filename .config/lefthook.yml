@@ -14,7 +14,7 @@ pre-commit:
     frontend-lint-fix:
       root: "frontend/"
       glob: "src/**/*.{js,ts,svelte}"
-      run: pnpm exec oxlint -c config/oxlintrc.json --fix {staged_files}
+      run: TSRS_LINT_RUN_EXTERNAL_CODE=1 pnpm exec oxlint -c config/oxlintrc.json --fix {staged_files}
       stage_fixed: true
     no-commit-to-branch:
       run: "test $(git rev-parse --abbrev-ref HEAD) != main"

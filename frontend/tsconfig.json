@@ -19,5 +19,6 @@
     "skipLibCheck": true,
     "types": ["vite/client", "vitest/globals"]
   },
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
   "include": ["src/**/*.d.ts", "src/**/*.ts", "src/**/*.svelte", "vite.config.ts"]
 }

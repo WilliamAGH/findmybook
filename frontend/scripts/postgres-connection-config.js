@@ -135,7 +135,7 @@ export function resolvePostgresCredentials(environment = process.env) {
 
 /**
  * Parses the migration datasource while requiring verified TLS off loopback.
- * @param {string | undefined} [postgresUrl]
+ * @param {string} [postgresUrl]
  */
 export function parsePostgresUrl(postgresUrl, environment = process.env) {
   const resolvedPostgresUrl = postgresUrl || resolvePostgresUrl(environment);
@@ -293,17 +293,18 @@ function runsAsScript(moduleUrl = import.meta.url, argv = process.argv) {
 }
 
 if (runsAsScript()) {
-  runPsql().then(
-    exitCode => {
+  runPsql()
+    .then(exitCode => {
       process.exitCode = exitCode;
-    },
-    /** @param {unknown} error */
-    error => {
-      const message = error != null && (typeof error === "object" || typeof error === "function") && "message" in error
-        ? error.message
-        : undefined;
-      console.error(message);
-      process.exitCode = 1;
-    },
-  );
+    })
+    .catch(
+      /** @param {unknown} error */
+      error => {
+        const message = error != null && (typeof error === "object" || typeof error === "function") && "message" in error
+          ? error.message
+          : undefined;
+        console.error(message);
+        process.exitCode = 1;
+      },
+    );
 }

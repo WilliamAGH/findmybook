@@ -13,7 +13,11 @@
       "specifier": "../node_modules/eslint-plugin-zod/dist/index.cjs"
     }
   ],
-  "options": { "typeAware": true },
+  "options": {
+    "typeAware": true,
+    "denyWarnings": true,
+    "reportUnusedDisableDirectives": "error"
+  },
   "env": {
     "browser": true,
     "node": true
@@ -70,14 +74,20 @@
   ],
   "overrides": [
     {
+      "files": ["**/scripts/**/*.js"],
+      "rules": {
+        "no-console": "off"
+      }
+    },
+    {
       "files": [
-        "*.test.ts",
-        "*.spec.ts",
-        "*.test.svelte",
-        "*.spec.svelte",
-        "tests/**/*",
-        "__tests__/**/*",
-        "../src/test/**/*"
+        "**/*.test.ts",
+        "**/*.spec.ts",
+        "**/*.test.svelte",
+        "**/*.spec.svelte",
+        "**/tests/**/*",
+        "**/__tests__/**/*",
+        "**/src/test/**/*"
       ],
       "rules": {
         "typescript/no-unsafe-type-assertion": "off",

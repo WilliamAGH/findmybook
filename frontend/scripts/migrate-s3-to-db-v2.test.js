@@ -40,9 +40,9 @@ if (process.env.VITEST) {
       const databaseCalls = [];
       /** @type {MigrationQueryClient} */
       const client = {
-        query: async (statement, parameters = []) => {
+        query: async (statement, parameters) => {
           databaseCalls.push({ statement, parameters });
-          return { rows: [{ slug: `database-owned-${parameters[1]}` }] };
+          return { rows: [{ slug: `database-owned-${String(parameters[1])}` }] };
         },
       };
       const migrator = new BookMigrator(client);
@@ -82,10 +82,10 @@ if (process.env.VITEST) {
       const databaseCalls = [];
       /** @type {MigrationQueryClient} */
       const client = {
-        query: async (statement, parameters = []) => {
+        query: async (statement, parameters) => {
           databaseCalls.push({ statement, parameters });
           if (statement.includes("public.generate_slug")) {
-            return { rows: [{ slug: `database-owned-${parameters[1]}` }] };
+            return { rows: [{ slug: `database-owned-${String(parameters[1])}` }] };
           }
           return { rows: [] };
         },
